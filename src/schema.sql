@@ -1,0 +1,25 @@
+drop table if exists events, intents, allowed, agents;
+create table agents (
+  id text primary key,
+  budget bigint not null check (budget >= 0),
+  held bigint not null default 0 check (held >= 0),
+  spent bigint not null default 0 check (spent >= 0),
+  max_per_minute int not null,
+  check (held + spent <= budget)          -- last line of defence
+);
+create table allowed (agent_id text references agents, recipient text, primary key (agent_id, recipient));
+create table intents (
+  id text primary key,
+  agent_id text not null references agents,
+  request_key text not null,
+  recipient text not null,
+  amount bigint not null check (amount > 0),
+  state text not null check (state in ('held','sending','settled','released','denied')),
+  reason text,
+  actual bigint,
+  created_at timestamptz not null default clock_timestamp(),
+  updated_at timestamptz not null default clock_timestamp(),
+  unique (agent_id, request_key)
+);
+create table events (seq bigserial primary key, intent_id text not null, state text not null,
+  at timestamptz not null default clock_timestamp());

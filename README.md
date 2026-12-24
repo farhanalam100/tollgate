@@ -1,0 +1,34 @@
+# tollgate
+
+A spending firewall for AI agents. Every spend is checked against rules, held,
+performed, then recorded, and can be recovered after a crash.
+
+## How a spend works
+
+1. **authorize**: lock the agent's row, check recipient, rate and budget, hold the money.
+2. **mark sending**: committed *before* calling the provider.
+3. **charge**: call the provider, using the intent id as the idempotency key.
+4. **settle**: record what was really charged and free the rest.
+
+`recover()` finishes stuck spends. A `held` one was never sent, so it is released.
+A `sending` one may have been paid, so the provider is told to cancel the key: it
+either blocks the charge for good or says it already happened. If the provider
+cannot be reached, the money stays held.
+
+## Run
+
+    createdb tollgate
+    export DATABASE_URL=postgres://user:password@localhost:5432/tollgate
+    npm install
+    npm test
+
+Needs Node 22.18 or newer and Postgres. **The tests drop and recreate the tables.**
+
+## Limits of this version
+
+- The provider is a fake. Recovery relies on idempotent charges and a cancel-by-key
+  that blocks late requests. Not every real provider offers this.
+- A provider must never charge more than the held amount.
+- Crashes are simulated by throwing inside one process, not by killing it.
+- No HTTP API, authentication or UI yet.
+- `recover()` must be called with a stale time longer than a normal charge.
