@@ -8,8 +8,9 @@ export type State = "held" | "sending" | "settled" | "released" | "denied";
 export interface Intent {
   id: string; agent_id: string; request_key: string; recipient: string;
   amount: number; state: State; reason: string | null; actual: number | null;
+  kind: "payment" | "model"; response: unknown;
 }
-export interface Request { agent: string; key: string; recipient: string; amount: number }
+export interface Request { agent: string; key: string; recipient: string; amount: number; kind?: "payment" | "model" }
 export type CrashPoint = "after_hold" | "after_mark_sending" | "after_provider";
 
 export class Firewall {
@@ -45,7 +46,7 @@ export class Firewall {
       const old: Intent | undefined = (await c.query(
         "select * from intents where agent_id=$1 and request_key=$2", [r.agent, r.key])).rows[0];
       if (old) {
-        if (old.recipient !== r.recipient || old.amount !== r.amount)
+        if (old.recipient !== r.recipient || old.amount !== r.amount || old.kind !== (r.kind ?? "payment"))
           throw new Error("request key reused with different details");
         return { intent: old, fresh: false };
       }
@@ -58,9 +59,9 @@ export class Firewall {
         recent >= agent.max_per_minute ? "rate limit" :
         agent.spent + agent.held + r.amount > agent.budget ? "over budget" : null;
       const intent: Intent = (await c.query(
-        `insert into intents (id, agent_id, request_key, recipient, amount, state, reason)
-         values ($1,$2,$3,$4,$5,$6,$7) returning *`,
-        [randomUUID(), r.agent, r.key, r.recipient, r.amount, reason ? "denied" : "held", reason])).rows[0];
+        `insert into intents (id, agent_id, request_key, recipient, amount, state, reason, kind)
+         values ($1,$2,$3,$4,$5,$6,$7,$8) returning *`,
+        [randomUUID(), r.agent, r.key, r.recipient, r.amount, reason ? "denied" : "held", reason, r.kind ?? "payment"])).rows[0];
       if (!reason) await c.query("update agents set held = held + $2 where id=$1", [r.agent, r.amount]);
       await c.query("insert into events (intent_id, state) values ($1,$2)", [intent.id, intent.state]);
       return { intent, fresh: true };
@@ -68,11 +69,12 @@ export class Firewall {
   }
 
   /** Move an intent from one state to another, only if nobody else moved it first. */
-  private async move(id: string, from: State, to: State, actual: number | null = null): Promise<boolean> {
+  private async move(id: string, from: State, to: State, actual: number | null = null,
+    response: unknown = null): Promise<boolean> {
     return this.tx(async (c) => {
       const res = await c.query(
-        `update intents set state=$3, actual=$4, updated_at=clock_timestamp()
-         where id=$1 and state=$2 returning agent_id, amount`, [id, from, to, actual]);
+        `update intents set state=$3, actual=$4, response=$5, updated_at=clock_timestamp()
+         where id=$1 and state=$2 returning agent_id, amount`, [id, from, to, actual, response === null ? null : JSON.stringify(response)]);
       if (!res.rowCount) return false;
       const { agent_id, amount } = res.rows[0];
       if (to === "settled" || to === "released")
@@ -87,7 +89,9 @@ export class Firewall {
     return (await this.db.query("select * from intents where id=$1", [id])).rows[0];
   }
 
-  async spend(r: Request): Promise<Intent> {
+  /** `call` does the real work and reports what it cost. By default it is a payment. */
+  async spend(r: Request, call?: (id: string) => Promise<{ cost: number; response?: unknown }>): Promise<Intent> {
+    if (r.kind === "model" && !call) throw new Error("a model spend needs a call");
     const { intent, fresh } = await this.authorize(r);
     // A retry never sends. Unfinished intents belong to the first caller or to recover().
     if (!fresh || intent.state !== "held") return intent;
@@ -96,9 +100,10 @@ export class Firewall {
     if (!(await this.move(intent.id, "held", "sending"))) return this.get(intent.id);
     this.crash("after_mark_sending");
     try {
-      const paid = await this.provider.charge(intent.id, intent.recipient, intent.amount);
+      const done = call ? await call(intent.id)
+        : { cost: await this.provider.charge(intent.id, intent.recipient, intent.amount), response: null };
       this.crash("after_provider");
-      await this.move(intent.id, "sending", "settled", paid);
+      await this.move(intent.id, "sending", "settled", Math.min(done.cost, intent.amount), done.response ?? null);
     } catch (e) {
       if (e instanceof Crash) throw e;
       // Timeout or error: we don't know what happened. Keep the hold for recover().
@@ -113,6 +118,8 @@ export class Firewall {
        and updated_at <= clock_timestamp() - $1 * interval '1 millisecond'`, [staleMs])).rows;
     for (const i of stuck) {
       if (i.state === "held") { await this.move(i.id, "held", "released"); continue; }
+      // Model APIs cannot cancel a call, so assume the worst and charge the whole hold.
+      if (i.kind === "model") { await this.move(i.id, "sending", "settled", i.amount); continue; }
       try {
         // cancel() either blocks the charge for ever or reports that it already happened.
         // "Not found" alone is not enough: a slow request could still arrive later.

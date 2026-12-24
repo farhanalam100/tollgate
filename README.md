@@ -15,6 +15,15 @@ A `sending` one may have been paid, so the provider is told to cancel the key: i
 either blocks the charge for good or says it already happened. If the provider
 cannot be reached, the money stays held.
 
+## Model gateway
+
+`POST /v1/chat/completions` takes an OpenAI-style request with an agent's key.
+It holds the worst-case cost, calls the model, then charges the real cost. An
+`Idempotency-Key` header makes retries return the stored answer. Model calls
+cannot be cancelled, so recovery charges a stuck one the full hold.
+
+`npm run demo` shows a looping agent being cut off.
+
 ## Run
 
     createdb tollgate
@@ -30,5 +39,6 @@ Needs Node 22.18 or newer and Postgres. **The tests drop and recreate the tables
   that blocks late requests. Not every real provider offers this.
 - A provider must never charge more than the held amount.
 - Crashes are simulated by throwing inside one process, not by killing it.
-- No HTTP API, authentication or UI yet.
+- The model is a fake. No streaming, payment endpoint or UI yet.
+- A model call that returns an error stays held until recovery charges it.
 - `recover()` must be called with a stale time longer than a normal charge.

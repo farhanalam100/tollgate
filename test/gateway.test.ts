@@ -1,0 +1,69 @@
+import { test, before, beforeEach, after } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import type { AddressInfo } from "node:net";
+import pg from "pg";
+import { Firewall, Crash } from "../src/firewall.ts";
+import { FakeProvider } from "../src/provider.ts";
+import { gateway, fakeModel, hashKey, type Model } from "../src/gateway.ts";
+
+const db = new pg.Pool({
+  connectionString: process.env.DATABASE_URL ?? "postgres://toll:toll@localhost:5432/tollgate" });
+let calls = 0;
+const counting: Model = (...args) => { calls++; return fakeModel(...args); };
+const server = gateway(new Firewall(db, new FakeProvider()), counting);
+let url = "";
+
+before(async () => {
+  await db.query(readFileSync(new URL("../src/schema.sql", import.meta.url), "utf8"));
+  await new Promise<void>((ok) => server.listen(0, ok));
+  url = `http://localhost:${(server.address() as AddressInfo).port}/v1/chat/completions`;
+});
+beforeEach(async () => {
+  calls = 0;
+  await db.query("truncate events, intents, allowed, agents");
+  await db.query("insert into agents (id, budget, max_per_minute, key_hash) values ('a',1000,1000,$1)", [hashKey("k")]);
+  await db.query("insert into allowed values ('a','fake-1')");
+});
+after(async () => { server.close(); await db.end(); });
+
+const body = { model: "fake-1", max_tokens: 100, messages: [{ role: "user", content: "hello there" }] };
+const post = (b: object = body, headers: Record<string, string> = {}) =>
+  fetch(url, { method: "POST", headers: { authorization: "Bearer k", ...headers }, body: JSON.stringify(b) });
+const agent = async () => (await db.query("select held, spent from agents")).rows[0];
+
+test("a call is answered and charged its real cost", async () => {
+  const res = await post();
+  assert.equal(res.status, 200);
+  const out: any = await res.json();
+  assert.deepEqual(await agent(), { held: 0, spent: out.usage.prompt_tokens + 3 * out.usage.completion_tokens });
+});
+
+test("bad key and unlisted model are refused without calling the model", async () => {
+  assert.equal((await post(body, { authorization: "Bearer wrong" })).status, 401);
+  assert.equal((await post({ ...body, model: "other" })).status, 403);
+  assert.equal(calls, 0);
+});
+
+test("a runaway loop is cut off at the budget", async () => {
+  const statuses: number[] = []; for (let i = 0; i < 4; i++) statuses.push(...await Promise.all(Array.from({ length: 50 }, () => post().then(async (r) => { await r.arrayBuffer(); return r.status; }))));
+  assert.ok(statuses.includes(200) && statuses.includes(402));
+  const a = await agent();
+  assert.ok(a.spent <= 1000);
+  assert.equal(a.held, 0);
+});
+
+test("a retry gets the same answer without a second call", async () => {
+  const first = await (await post(body, { "idempotency-key": "r1" })).json();
+  const again = await (await post(body, { "idempotency-key": "r1" })).json();
+  assert.deepEqual(again, first);
+  assert.equal(calls, 1);
+});
+
+test("a crashed model call is charged the full hold", async () => {
+  const fw = new Firewall(db, new FakeProvider(), (p) => { if (p === "after_provider") throw new Crash(); });
+  await assert.rejects(fw.spend({ agent: "a", key: "c", recipient: "fake-1", amount: 500, kind: "model" },
+    async () => ({ cost: 50 })), Crash);
+  await fw.recover(0);
+  assert.deepEqual(await agent(), { held: 0, spent: 500 });
+});

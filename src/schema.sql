@@ -5,6 +5,7 @@ create table agents (
   held bigint not null default 0 check (held >= 0),
   spent bigint not null default 0 check (spent >= 0),
   max_per_minute int not null,
+  key_hash text unique,
   check (held + spent <= budget)          -- last line of defence
 );
 create table allowed (agent_id text references agents, recipient text, primary key (agent_id, recipient));
@@ -17,6 +18,8 @@ create table intents (
   state text not null check (state in ('held','sending','settled','released','denied')),
   reason text,
   actual bigint,
+  kind text not null default 'payment' check (kind in ('payment','model')),
+  response jsonb,
   created_at timestamptz not null default clock_timestamp(),
   updated_at timestamptz not null default clock_timestamp(),
   unique (agent_id, request_key)

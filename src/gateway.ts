@@ -1,0 +1,93 @@
+import { createServer, type IncomingMessage, type Server } from "node:http";
+import { createHash, randomUUID } from "node:crypto";
+import type { Firewall } from "./firewall.ts";
+
+export const hashKey = (key: string) => createHash("sha256").update(key).digest("hex");
+export const PRICE = { input: 1, output: 3 }; // units per token
+
+export interface Message { role: string; content: string }
+export interface Completion {
+  text: string; inputTokens: number; outputTokens: number;
+}
+export type Model = (model: string, messages: Message[], maxTokens: number) => Promise<Completion>;
+
+export const fakeModel: Model = async (_model, messages, maxTokens) => ({
+  text: "This is a fake reply.",
+  inputTokens: Math.ceil(messages.reduce((n, m) => n + m.content.length, 0) / 4),
+  outputTokens: Math.min(20, maxTokens),
+});
+
+/** The most a call can cost. A token is at least one byte, so bytes is a safe ceiling. */
+export function worstCase(messages: Message[], maxTokens: number): number {
+  const bytes = messages.reduce((n, m) => n + Buffer.byteLength(m.role + m.content) + 16, 0);
+  return bytes * PRICE.input + maxTokens * PRICE.output;
+}
+
+async function readJson(req: IncomingMessage): Promise<any> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 1_000_000) throw new Error("body too large");
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString());
+}
+
+export function gateway(fw: Firewall, model: Model): Server {
+  return createServer(async (req, res) => {
+    const send = (status: number, body: unknown) => {
+      res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
+    };
+    const fail = (status: number, message: string) => send(status, { error: { message } });
+    try {
+      if (req.method !== "POST" || req.url !== "/v1/chat/completions") return fail(404, "not found");
+      const key = req.headers.authorization?.replace(/^Bearer /, "") ?? "";
+      const agent = (await fw.db.query("select id from agents where key_hash=$1", [hashKey(key)])).rows[0];
+      if (!agent) return fail(401, "bad api key");
+
+      let body: any;
+      try { body = await readJson(req); } catch { return fail(400, "invalid request body"); }
+      const messages: Message[] = body?.messages;
+      const maxTokens = body?.max_tokens ?? 256;
+      if (typeof body?.model !== "string" || !Array.isArray(messages) || !messages.length ||
+          !messages.every((m) => typeof m?.role === "string" && typeof m?.content === "string"))
+        return fail(400, "need model and messages with text content");
+      if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > 4096)
+        return fail(400, "max_tokens must be from 1 to 4096");
+      if (body.stream) return fail(400, "streaming is not supported yet");
+
+      const requestKey = String(req.headers["idempotency-key"] ?? randomUUID());
+      let intent;
+      try {
+        intent = await fw.spend(
+          { agent: agent.id, key: requestKey, recipient: body.model, amount: worstCase(messages, maxTokens), kind: "model" },
+          async (id) => {
+            const out = await model(body.model, messages, maxTokens);
+            return {
+              cost: out.inputTokens * PRICE.input + out.outputTokens * PRICE.output,
+              response: {
+                id, object: "chat.completion", model: body.model,
+                choices: [{ index: 0, message: { role: "assistant", content: out.text }, finish_reason: "stop" }],
+                usage: { prompt_tokens: out.inputTokens, completion_tokens: out.outputTokens,
+                  total_tokens: out.inputTokens + out.outputTokens },
+              },
+            };
+          });
+      } catch (e) {
+        if (e instanceof Error && e.message.startsWith("request key reused")) return fail(422, e.message);
+        throw e;
+      }
+
+      if (intent.state === "denied") {
+        const status = intent.reason === "over budget" ? 402 : intent.reason === "rate limit" ? 429 : 403;
+        return fail(status, intent.reason!);
+      }
+      if (intent.response) return send(200, intent.response);
+      return fail(409, `no response available, request is ${intent.state}`);
+    } catch (e) {
+      console.error(e);
+      if (!res.headersSent) fail(500, "internal error");
+    }
+  });
+}
