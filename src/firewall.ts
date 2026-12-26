@@ -107,6 +107,9 @@ export class Firewall {
       await this.move(intent.id, "sending", "settled", Math.min(done.cost, intent.amount), done.response ?? null);
     } catch (e) {
       if (e instanceof Crash) throw e;
+      console.error(e instanceof Error ? e.message : e);
+      // A clear refusal costs nothing, so give the money back.
+      if (e instanceof Rejected) await this.move(intent.id, "sending", "released");
       // Timeout or error: we don't know what happened. Keep the hold for recover().
     }
     return this.get(intent.id);
@@ -135,3 +138,5 @@ export class Firewall {
 }
 
 export class Crash extends Error {}
+/** The other side refused the request, so nothing was spent. */
+export class Rejected extends Error {}

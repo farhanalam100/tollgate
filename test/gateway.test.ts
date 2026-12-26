@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import pg from "pg";
-import { Firewall, Crash } from "../src/firewall.ts";
+import { Firewall, Crash, Rejected } from "../src/firewall.ts";
 import { FakeProvider } from "../src/provider.ts";
 import { gateway, fakeModel, hashKey, type Model } from "../src/gateway.ts";
 import { dashboard } from "../src/dashboard.ts";
@@ -128,5 +128,13 @@ test("reset exists only in demo mode and clears finished requests", async () => 
       ui.close();
     }
   }
+  assert.deepEqual(await agent(), { held: 0, spent: 0 });
+});
+
+test("a refused model call gives the money back", async () => {
+  const fw = new Firewall(db, new FakeProvider());
+  const out = await fw.spend({ agent: "a", key: "no", recipient: "fake-1", amount: 500, kind: "model" },
+    async () => { throw new Rejected("429"); });
+  assert.equal(out.state, "released");
   assert.deepEqual(await agent(), { held: 0, spent: 0 });
 });

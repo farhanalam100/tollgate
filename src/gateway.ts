@@ -68,8 +68,11 @@ export function gateway(fw: Firewall, model: Model): Server {
             const before = performance.now();
             const out = await model(body.model, messages, maxTokens);
             modelMs = performance.now() - before;
+            const cost = out.inputTokens * PRICE.input + out.outputTokens * PRICE.output;
+            const hold = worstCase(messages, maxTokens);
+            if (cost > hold) console.warn(`OVERRUN: ${id} cost ${cost} but only ${hold} was held`);
             return {
-              cost: out.inputTokens * PRICE.input + out.outputTokens * PRICE.output,
+              cost,
               response: {
                 id, object: "chat.completion", model: body.model,
                 choices: [{ index: 0, message: { role: "assistant", content: out.text }, finish_reason: "stop" }],
@@ -92,6 +95,7 @@ export function gateway(fw: Firewall, model: Model): Server {
         return fail(status, intent.reason!);
       }
       if (intent.response) return send(200, intent.response);
+      if (intent.state === "released") return fail(502, "the model provider refused the request; nothing was charged");
       return fail(409, `no response available, request is ${intent.state}`);
     } catch (e) {
       console.error(e);

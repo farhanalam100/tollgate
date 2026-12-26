@@ -47,7 +47,9 @@ server dying, not the database or the provider.
 - The provider is a fake. Recovery relies on idempotent charges and a cancel-by-key
   that blocks late requests. Not every real provider offers this.
 - A provider must never charge more than the held amount.
-- The model is a fake. No streaming or payment endpoint yet.
+- `npm run real` calls a real model. The demos use a fake one. If a provider ever
+  bills more than the hold, only the hold is recorded and a warning is printed.
+- The model is a fake in the demos. No streaming or payment endpoint yet.
 - The dashboard has no login and listens only on this computer. Its reset button
   exists only in `npm run live` and deletes history, so it is for demos only.
 - A model call that returns an error stays held until recovery charges it.
