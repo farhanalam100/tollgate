@@ -35,12 +35,18 @@ Stop blocks new requests; calls already in progress still finish.
 
 Needs Node 22.18 or newer and Postgres. **The tests drop and recreate the tables.**
 
+## Crash test
+
+`npm run test:crash` runs the gateway as a separate process, kills it with
+`kill -9` at random moments while requests are in flight, restarts it, recovers,
+and checks the books against a payment provider that stayed alive. It covers the
+server dying, not the database or the provider.
+
 ## Limits of this version
 
 - The provider is a fake. Recovery relies on idempotent charges and a cancel-by-key
   that blocks late requests. Not every real provider offers this.
 - A provider must never charge more than the held amount.
-- Crashes are simulated by throwing inside one process, not by killing it.
 - The model is a fake. No streaming or payment endpoint yet.
 - The dashboard has no login and listens only on this computer. Its reset button
   exists only in `npm run live` and deletes history, so it is for demos only.
