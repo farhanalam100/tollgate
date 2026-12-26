@@ -22,7 +22,9 @@ It holds the worst-case cost, calls the model, then charges the real cost. An
 `Idempotency-Key` header makes retries return the stored answer. Model calls
 cannot be cancelled, so recovery charges a stuck one the full hold.
 
-`npm run demo` shows a looping agent being cut off.
+`npm run demo` shows a looping agent being cut off. `npm run live` opens the same
+thing on a dashboard at http://localhost:8788, with a stop button for each agent.
+Stop blocks new requests; calls already in progress still finish.
 
 ## Run
 
@@ -39,6 +41,8 @@ Needs Node 22.18 or newer and Postgres. **The tests drop and recreate the tables
   that blocks late requests. Not every real provider offers this.
 - A provider must never charge more than the held amount.
 - Crashes are simulated by throwing inside one process, not by killing it.
-- The model is a fake. No streaming, payment endpoint or UI yet.
+- The model is a fake. No streaming or payment endpoint yet.
+- The dashboard has no login and listens only on this computer. Its reset button
+  exists only in `npm run live` and deletes history, so it is for demos only.
 - A model call that returns an error stays held until recovery charges it.
 - `recover()` must be called with a stale time longer than a normal charge.

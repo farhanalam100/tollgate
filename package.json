@@ -6,7 +6,8 @@
   "scripts": {
     "test": "node --test --test-concurrency=1 test/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "demo": "node src/demo.ts"
+    "demo": "node src/demo.ts",
+    "live": "node src/live.ts"
   },
   "keywords": [],
   "author": "",

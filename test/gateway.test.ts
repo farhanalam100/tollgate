@@ -6,6 +6,7 @@ import pg from "pg";
 import { Firewall, Crash } from "../src/firewall.ts";
 import { FakeProvider } from "../src/provider.ts";
 import { gateway, fakeModel, hashKey, type Model } from "../src/gateway.ts";
+import { dashboard } from "../src/dashboard.ts";
 
 const db = new pg.Pool({
   connectionString: process.env.DATABASE_URL ?? "postgres://toll:toll@localhost:5432/tollgate" });
@@ -66,4 +67,42 @@ test("a crashed model call is charged the full hold", async () => {
     async () => ({ cost: 50 })), Crash);
   await fw.recover(0);
   assert.deepEqual(await agent(), { held: 0, spent: 500 });
+});
+
+test("the stop button blocks an agent until it is resumed", async () => {
+  const ui = dashboard(db);
+  await new Promise<void>((ok) => ui.listen(0, "127.0.0.1", ok));
+  const base = `http://127.0.0.1:${(ui.address() as AddressInfo).port}`;
+  const press = (action: string, headers: Record<string, string> = { "x-tollgate": "1" }) =>
+    fetch(`${base}/agents/a/${action}`, { method: "POST", headers });
+  try {
+    assert.equal((await press("stop", {})).status, 404);
+    assert.equal((await post()).status, 200);
+    assert.equal((await press("stop")).status, 200);
+    assert.equal((await post()).status, 403);
+    assert.equal(calls, 1);
+    await press("resume");
+    assert.equal((await post()).status, 200);
+  } finally {
+    ui.close();
+  }
+});
+
+test("reset exists only in demo mode and clears finished requests", async () => {
+  await post();
+  for (const demo of [false, true]) {
+    const ui = dashboard(db, { demo });
+    await new Promise<void>((ok) => ui.listen(0, "127.0.0.1", ok));
+    const base = `http://127.0.0.1:${(ui.address() as AddressInfo).port}`;
+    try {
+      const res = await fetch(`${base}/reset`, { method: "POST", headers: { "x-tollgate": "1" } });
+      assert.equal(res.status, demo ? 200 : 404);
+      const state: any = await (await fetch(`${base}/state`)).json();
+      assert.equal(state.recent.length, demo ? 0 : 1);
+      assert.equal(state.series.length, 60);
+    } finally {
+      ui.close();
+    }
+  }
+  assert.deepEqual(await agent(), { held: 0, spent: 0 });
 });

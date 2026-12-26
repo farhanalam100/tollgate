@@ -6,6 +6,7 @@ create table agents (
   spent bigint not null default 0 check (spent >= 0),
   max_per_minute int not null,
   key_hash text unique,
+  stopped boolean not null default false,
   check (held + spent <= budget)          -- last line of defence
 );
 create table allowed (agent_id text references agents, recipient text, primary key (agent_id, recipient));

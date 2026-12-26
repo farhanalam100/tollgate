@@ -55,6 +55,7 @@ export class Firewall {
         `select count(*)::int as n from intents where agent_id=$1 and state <> 'denied'
          and created_at > clock_timestamp() - interval '1 minute'`, [r.agent])).rows[0].n;
       const reason =
+        agent.stopped ? "agent stopped" :
         !allowed.rowCount ? "recipient not allowed" :
         recent >= agent.max_per_minute ? "rate limit" :
         agent.spent + agent.held + r.amount > agent.budget ? "over budget" : null;

@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tollgate</title>
+<style>
+  @font-face { font-family: InterV; src: url(/inter.woff2) format("woff2"); font-weight: 100 900; }
+  @font-face { font-family: MonoV; src: url(/mono.woff2) format("woff2"); font-weight: 100 800; }
+  :root { --ink: #0f172a; --muted: #64748b; --line: #e2e8f0; --bg: #f8fafc; --go: #15803d; --stop: #dc2626;
+    --amber: #b45309; --mono: MonoV, ui-monospace, Menlo, monospace; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 InterV, system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 3; background: #fff; border-bottom: 1px solid var(--line);
+    display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 12px 24px; }
+  h1 { margin: 0; font-size: 18px; letter-spacing: -.02em; }
+  .conn { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--stop); animation: pulse 1.6s infinite; }
+  .dot.ok { background: #16a34a; }
+  .dot.paused { background: #94a3b8; animation: none; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  .kpi { margin-left: auto; display: flex; align-items: baseline; gap: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 14px; }
+  .kpi strong { font: 700 22px var(--mono); color: var(--go); }
+  .kpi small { display: block; color: var(--muted); font-size: 12px; line-height: 1.3; }
+  button { font: inherit; font-weight: 500; font-size: 13px; padding: 6px 12px; background: #fff; color: var(--ink);
+    border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+  button:hover { border-color: #94a3b8; }
+  button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  main { display: grid; grid-template-columns: minmax(0, 45fr) minmax(0, 55fr); gap: 20px; padding: 20px 24px; max-width: 1500px; margin: 0 auto; }
+  .stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px; overflow: hidden; }
+  .card.blocked { border-color: #fca5a5; background: #fef2f2; }
+  h2 { margin: 0; font-size: 14px; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .muted { color: var(--muted); }
+  .remain { margin: 8px 0; font: 500 14px var(--mono); color: var(--muted); }
+  .remain b { font-size: 34px; color: var(--ink); letter-spacing: -.03em; }
+  .fuel { display: flex; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+  .spent { background: var(--ink); } .held { background: #f59e0b; }
+  .lane { margin-top: 12px; padding: 4px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  svg { display: block; width: 100%; height: auto; overflow: hidden; }
+  .verdict { font-weight: 600; font-size: 13px; }
+  .chart { height: 96px; margin-top: 10px; }
+  .key::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin: 0 5px 0 12px; background: #16a34a; }
+  .key.red::before { background: var(--stop); }
+  .pills button { border-radius: 999px; padding: 3px 12px; }
+  .pills button[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .ledger { padding-bottom: 0; }
+  .scroll { max-height: max(280px, calc(100vh - 400px)); overflow: auto; margin: 12px -16px 0; }
+  table { width: 100%; border-collapse: collapse; white-space: nowrap; }
+  th { position: sticky; top: 0; background: var(--bg); color: var(--muted); font-weight: 500; font-size: 12px; }
+  th, td { padding: 7px 8px; text-align: left; border-bottom: 1px solid var(--line); }
+  th:first-child, td:first-child { padding-left: 16px; }
+  td { font-size: 13px; }
+  .mono { font: 12.5px var(--mono); }
+  .num { text-align: right; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 500; }
+  .pill.settled { background: #dcfce7; color: var(--go); }
+  .pill.denied { background: #fee2e2; color: #b91c1c; }
+  .pill.held, .pill.sending { background: #fef3c7; color: var(--amber); }
+  .pill.released { background: #f1f5f9; color: var(--muted); }
+  @media (max-width: 960px) { main { grid-template-columns: minmax(0, 1fr); padding: 16px; } .kpi { margin-left: 0; } header { position: static; } }
+  @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
+  .kpi span { color: var(--muted); font-size: 13px; }
+  .headline { max-width: 1500px; margin: 16px auto 0; padding: 0 24px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+  .headline strong { font-size: 30px; letter-spacing: -.03em; line-height: 1.2; color: var(--go); }
+  .headline.alert strong { color: var(--stop); }
+  .headline span { color: var(--muted); }
+  main { padding-top: 16px; }
+  .card.blocked { border: 2px solid var(--stop); }
+  .card.blocked .lane { background: #fff; border-color: #fca5a5; }
+  .stamp { display: none; }
+  .blocked .stamp { display: block; }
+  @media (min-width: 961px) {
+    main { height: calc(100vh - 140px); min-height: 560px; }
+    .stack { min-height: 0; }
+    #lanes > section { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+    #lanes .lane { flex: 1; min-height: 0; }
+    #lanes svg { height: 100%; }
+    .ledger { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+    .scroll { flex: 1; min-height: 0; max-height: none; }
+  }
+</style>
+<header>
+  <h1>Tollgate</h1>
+  <div class="conn" role="status"><span class="dot" id="dot"></span><span id="status">Connecting</span></div>
+  <div class="kpi" title="Sum of the worst-case cost of every blocked request"><strong id="prevented">0</strong><span>spend attempts blocked</span></div>
+  <button id="pause">Pause live feed</button>
+  <button id="reset" hidden>Reset budgets</button>
+</header>
+<div class="headline" id="headline" role="status"><strong id="headTitle">Connecting</strong><span>Tollgate stops AI agents from spending past their budget.</span></div>
+<main>
+  <div class="stack" id="lanes" aria-label="Agent firewalls"></div>
+  <div class="stack">
+    <div class="card">
+      <div class="row"><h2>Requests per second</h2>
+        <span class="muted">last 30 s <span class="key">Paid</span><span class="key red">Blocked</span></span></div>
+      <svg class="chart" id="chart" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Paid and blocked requests over the last 30 seconds"></svg>
+    </div>
+    <div class="card ledger">
+      <div class="row"><h2>Recent requests</h2>
+        <div class="pills" id="filters">
+          <button data-f="all" aria-pressed="true">All</button>
+          <button data-f="denied" aria-pressed="false">Blocked</button>
+          <button data-f="settled" aria-pressed="false">Settled</button>
+        </div></div>
+      <div class="scroll"><table>
+        <thead><tr><th>Time</th><th>Agent</th><th>Model</th><th class="num" title="Most the request could cost. Blocked requests are never held.">Max cost</th><th class="num">Charged</th>
+          <th class="num" title="Time from hold to settlement, including the fake model">Latency</th><th>Result</th></tr></thead>
+        <tbody id="recent"></tbody>
+      </table></div>
+    </div>
+  </div>
+</main>
+<script>
+  const START = 108, STOP_X = 196, END = 700; // x of a request's right-hand edge
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const $ = (id) => document.getElementById(id);
+  const fmt = (n) => n.toLocaleString("en-IN");
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+  const post = (path) => fetch(path, { method: "POST", headers: { "x-tollgate": "1" } });
+
+  function tween(ms, step) {
+    if (calm) ms = 0;
+    return new Promise((done) => {
+      const start = performance.now();
+      const tick = () => {
+        const t = ms ? Math.min(1, (performance.now() - start) / ms) : 1;
+        step(t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+        if (t < 1) (document.hidden ? setTimeout : requestAnimationFrame)(tick); else done();
+      };
+      tick();
+    });
+  }
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
+  const SCENE = `
+    <path d="M0 180H560" stroke="#cbd5e1" stroke-width="3"/>
+    <text class="stamp" x="478" y="112" text-anchor="middle" fill="#dc2626" font-size="30" font-weight="800">BLOCKED</text>
+    <g class="request"><rect x="-96" y="132" width="96" height="44" rx="8" fill="#0f172a"/>
+      <text x="-48" y="161" text-anchor="middle" fill="#fff" font-size="20" style="font-family:var(--mono)"></text></g>
+    <rect x="370" y="128" width="24" height="52" rx="3" fill="#0f172a"/>
+    <g transform="translate(382 140)"><g class="arm">
+      <rect x="-170" y="-10" width="190" height="20" rx="4" fill="#fff"/>
+      <path d="M-148 -10h24v20h-24zM-100 -10h24v20h-24zM-52 -10h24v20h-24z" fill="#dc2626"/>
+      <rect x="-170" y="-10" width="190" height="20" rx="4" fill="none" stroke="#0f172a" stroke-width="2.5"/>
+    </g><circle r="7" fill="#fff" stroke="#0f172a" stroke-width="3"/></g>`;
+
+  const lanes = new Map();
+  function lane(id) {
+    if (lanes.has(id)) return lanes.get(id);
+    const l = { id, queue: [], busy: false, stopped: false, x: START, angle: 0,
+      root: el("section", "card"), left: el("b"), of: el("span"), button: el("button"),
+      spent: el("div", "spent"), held: el("div", "held"), board: el("span", "verdict muted", "Waiting") };
+    const head = el("div", "row"), remain = el("div", "remain"), fuel = el("div", "fuel"), box = el("div", "lane");
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 -34 560 224");
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", `Gate for ${id}`);
+    svg.innerHTML = SCENE;
+    l.car = svg.querySelector(".request"); l.label = l.car.querySelector("text"); l.arm = svg.querySelector(".arm");
+    l.car.setAttribute("visibility", "hidden");
+    head.append(el("h2", "", id), l.button);
+    remain.append(l.left, " ", l.of);
+    fuel.append(l.spent, l.held);
+    const foot = el("div", "row");
+    foot.append(l.board);
+    box.append(svg);
+    l.root.append(head, remain, fuel, box, foot);
+    l.button.onclick = async () => {
+      await post(`/agents/${id}/${l.stopped ? "resume" : "stop"}`);
+      refresh(true);
+    };
+    $("lanes").append(l.root);
+    lanes.set(id, l);
+    return l;
+  }
+
+  const move = (l, to, ms) => {
+    const from = l.x;
+    return tween(ms, (t) => { l.x = from + (to - from) * t; l.car.setAttribute("transform", `translate(${l.x} 0)`); });
+  };
+  // 0 is shut (level across the road), 80 is raised.
+  const swing = (l, to, ms) => {
+    const from = l.angle;
+    return tween(ms, (t) => { l.angle = from + (to - from) * t; l.arm.setAttribute("transform", `rotate(${l.angle})`); });
+  };
+  const say = (l, words, colour) => { l.board.textContent = words; l.board.style.color = colour; };
+
+  async function serve(l) {
+    if (l.busy) return;
+    l.busy = true;
+    while (l.queue.length) {
+      const r = l.queue.shift(), ok = r.state === "settled", box = l.car.firstElementChild;
+      l.x = START;
+      l.label.textContent = fmt(ok ? r.actual : r.amount);
+      box.setAttribute("fill", "#0f172a");
+      l.car.setAttribute("transform", `translate(${START} 0)`);
+      l.car.setAttribute("visibility", "visible");
+      say(l, "Checking", "var(--muted)");
+      await move(l, STOP_X, 500);
+      if (ok) {
+        say(l, `Paid ${fmt(r.actual)}`, "var(--go)");
+        await swing(l, 80, 220);
+        await move(l, END, 550);
+        await swing(l, 0, 220);
+      } else {
+        say(l, `Blocked: ${r.reason}`, "var(--stop)");
+        box.setAttribute("fill", "#dc2626");
+        await wait(450);
+        await move(l, START, 400);
+      }
+      l.car.setAttribute("visibility", "hidden");
+    }
+    l.busy = false;
+  }
+
+  let data = null, filter = "all", paused = false, seen = null;
+
+  function drawLedger() {
+    const rows = [];
+    for (const r of data.recent.filter((r) => filter === "all" || r.state === filter)) {
+      const p = rows.at(-1);
+      if (p && r.state === "denied" && p.state === "denied" && p.agent_id === r.agent_id && p.reason === r.reason) p.times++;
+      else rows.push({ ...r, times: 1 });
+    }
+    const names = { settled: "Settled", held: "Held", sending: "In progress", released: "Returned" };
+    $("recent").replaceChildren(...rows.map((r) => {
+      const tr = el("tr");
+      const td = (text, cls) => tr.append(el("td", cls, text));
+      td(new Date(r.created_at).toLocaleTimeString("en-GB"), "mono");
+      td(r.agent_id);
+      td(r.recipient, "mono");
+      td(fmt(r.amount), "mono num");
+      td(r.actual === null ? "–" : fmt(r.actual), "mono num");
+      td(r.latency_ms === null ? "–" : `${r.latency_ms.toFixed(1)}ms`, "mono num");
+      const result = el("td");
+      result.append(el("span", `pill ${r.state}`,
+        r.state === "denied" ? `Blocked: ${r.reason}` + (r.times > 1 ? ` ×${r.times}` : "") : names[r.state]));
+      tr.append(result);
+      return tr;
+    }));
+  }
+
+  function drawChart() {
+    const series = data.series.slice(-30);
+    const top = Math.max(4, ...series.map((s) => s.paid + s.blocked));
+    const bar = (x, y, h, fill) => h ? `<rect x="${x}" y="${y}" width="14" height="${h}" fill="${fill}"/>` : "";
+    $("chart").innerHTML = '<path d="M0 99.5H600" stroke="#e2e8f0"/>' + series.map((s, i) => {
+      const paid = 96 * s.paid / top, blocked = 96 * s.blocked / top;
+      return bar(i * 20 + 3, 99 - paid, paid, "#16a34a") + bar(i * 20 + 3, 99 - paid - blocked, blocked, "#dc2626");
+    }).join("");
+  }
+
+  function draw() {
+    for (const a of data.agents) {
+      const l = lane(a.id);
+      const last = data.recent.find((r) => r.agent_id === a.id);
+      l.stopped = a.stopped;
+      l.root.classList.toggle("blocked", a.stopped || last?.state === "denied");
+      l.left.textContent = fmt(a.budget - a.spent - a.held);
+      l.of.textContent = `left of ${fmt(a.budget)}`;
+      l.spent.style.width = (100 * a.spent / a.budget) + "%";
+      l.held.style.width = (100 * a.held / a.budget) + "%";
+      l.button.textContent = a.stopped ? "Resume agent" : "Stop agent";
+    }
+    const stuck = data.agents.map((a) => {
+      const last = data.recent.find((r) => r.agent_id === a.id);
+      return a.stopped ? `${a.id} is stopped` : last?.state === "denied" ? `${a.id} is blocked: ${last.reason}` : null;
+    }).filter(Boolean);
+    $("headTitle").textContent = stuck.length ? stuck.join(". ") : "All agents are within budget";
+    $("headline").classList.toggle("alert", stuck.length > 0);
+    $("prevented").textContent = fmt(data.blocked.amount);
+    $("reset").hidden = !data.demo;
+
+    const done = data.recent.filter((r) => ["settled", "denied"].includes(r.state));
+    if (seen) for (const r of done.filter((r) => !seen.has(r.id)).reverse()) {
+      const l = lanes.get(r.agent_id);
+      if (!l) continue;
+      l.queue.push(r);
+      if (l.queue.length > 2) l.queue.shift(); // keep the picture close to real time
+      serve(l);
+    }
+    seen = new Set(done.map((r) => r.id));
+    drawLedger();
+    drawChart();
+  }
+
+  function connection(kind, text) {
+    $("dot").className = `dot ${kind}`;
+    $("status").textContent = text;
+  }
+
+  // `force` redraws once after a button press, even while the feed is paused.
+  async function refresh(force) {
+    if (paused && !force) return;
+    try {
+      const res = await fetch("/state");
+      if (!res.ok) throw new Error();
+      const next = await res.json();
+      if (paused && !force) return;
+      data = next;
+      draw();
+      connection(paused ? "paused" : "ok", paused ? "Feed paused, agents still running" : "Updating live");
+    } catch {
+      connection("", "Disconnected. Start the server with npm run live.");
+    }
+  }
+
+  $("pause").onclick = () => {
+    paused = !paused;
+    $("pause").textContent = paused ? "Resume live feed" : "Pause live feed";
+    if (paused) connection("paused", "Feed paused, agents still running");
+    else { seen = null; refresh(); }
+  };
+  $("reset").onclick = async () => {
+    await post("/reset");
+    for (const l of lanes.values()) l.queue.length = 0;
+    refresh(true);
+  };
+  $("filters").onclick = (e) => {
+    if (!e.target.dataset.f) return;
+    filter = e.target.dataset.f;
+    for (const b of $("filters").children) b.setAttribute("aria-pressed", String(b === e.target));
+    if (data) drawLedger();
+  };
+  async function loop() { await refresh(); setTimeout(loop, 400); }
+  loop();
+</script>
