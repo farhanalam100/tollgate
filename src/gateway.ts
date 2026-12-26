@@ -40,6 +40,8 @@ export function gateway(fw: Firewall, model: Model): Server {
       res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
     };
     const fail = (status: number, message: string) => send(status, { error: { message } });
+    const started = performance.now();
+    let modelMs = 0;
     try {
       if (req.method !== "POST" || req.url !== "/v1/chat/completions") return fail(404, "not found");
       const key = req.headers.authorization?.replace(/^Bearer /, "") ?? "";
@@ -63,7 +65,9 @@ export function gateway(fw: Firewall, model: Model): Server {
         intent = await fw.spend(
           { agent: agent.id, key: requestKey, recipient: body.model, amount: worstCase(messages, maxTokens), kind: "model" },
           async (id) => {
+            const before = performance.now();
             const out = await model(body.model, messages, maxTokens);
+            modelMs = performance.now() - before;
             return {
               cost: out.inputTokens * PRICE.input + out.outputTokens * PRICE.output,
               response: {
@@ -78,6 +82,10 @@ export function gateway(fw: Firewall, model: Model): Server {
         if (e instanceof Error && e.message.startsWith("request key reused")) return fail(422, e.message);
         throw e;
       }
+
+      // Recorded once, so a retry does not replace the first measurement.
+      await fw.db.query("update intents set overhead_ms=$2 where id=$1 and overhead_ms is null",
+        [intent.id, performance.now() - started - modelMs]);
 
       if (intent.state === "denied") {
         const status = intent.reason === "over budget" ? 402 : intent.reason === "rate limit" ? 429 : 403;

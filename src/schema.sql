@@ -21,6 +21,7 @@ create table intents (
   actual bigint,
   kind text not null default 'payment' check (kind in ('payment','model')),
   response jsonb,
+  overhead_ms double precision, -- gateway time, not counting the model
   created_at timestamptz not null default clock_timestamp(),
   updated_at timestamptz not null default clock_timestamp(),
   unique (agent_id, request_key)

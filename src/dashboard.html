@@ -70,6 +70,15 @@
   .card.blocked .lane { background: #fff; border-color: #fca5a5; }
   .stamp { display: none; }
   .blocked .stamp { display: block; }
+  table, .remain, .sub, #rate, .kpi { font-variant-numeric: tabular-nums; }
+  th.num { text-align: right; }
+  th:nth-child(4), th:nth-child(5) { width: 76px; }
+  th:nth-child(6) { width: 112px; }
+  #rate { color: var(--ink); font-weight: 600; }
+  .actions { display: flex; gap: 8px; }
+  button.resume { color: var(--go); border-color: var(--go); }
+  .sub { margin-top: 6px; font: 12.5px var(--mono); color: var(--muted); }
+  .sub.short { color: var(--stop); font-weight: 600; }
   @media (min-width: 961px) {
     main { height: calc(100vh - 140px); min-height: 560px; }
     .stack { min-height: 0; }
@@ -93,7 +102,7 @@
   <div class="stack">
     <div class="card">
       <div class="row"><h2>Requests per second</h2>
-        <span class="muted">last 30 s <span class="key">Paid</span><span class="key red">Blocked</span></span></div>
+        <span class="muted"><b id="rate"></b> · last 30 s <span class="key">Paid</span><span class="key red">Blocked</span></span></div>
       <svg class="chart" id="chart" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="Paid and blocked requests over the last 30 seconds"></svg>
     </div>
     <div class="card ledger">
@@ -105,7 +114,7 @@
         </div></div>
       <div class="scroll"><table>
         <thead><tr><th>Time</th><th>Agent</th><th>Model</th><th class="num" title="Most the request could cost. Blocked requests are never held.">Max cost</th><th class="num">Charged</th>
-          <th class="num" title="Time from hold to settlement, including the fake model">Latency</th><th>Result</th></tr></thead>
+          <th class="num" title="Time spent in the gateway, not counting the model">Gate overhead</th><th>Result</th></tr></thead>
         <tbody id="recent"></tbody>
       </table></div>
     </div>
@@ -155,7 +164,7 @@
     if (lanes.has(id)) return lanes.get(id);
     const l = { id, queue: [], busy: false, stopped: false, x: START, angle: 0,
       root: el("section", "card"), left: el("b"), of: el("span"), button: el("button"),
-      spent: el("div", "spent"), held: el("div", "held"), board: el("span", "verdict muted", "Waiting") };
+      topup: el("button", "", "+ Top up"), sub: el("div", "sub"), spent: el("div", "spent"), held: el("div", "held"), board: el("span", "verdict muted", "Waiting") };
     const head = el("div", "row"), remain = el("div", "remain"), fuel = el("div", "fuel"), box = el("div", "lane");
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 -34 560 224");
@@ -164,13 +173,21 @@
     svg.innerHTML = SCENE;
     l.car = svg.querySelector(".request"); l.label = l.car.querySelector("text"); l.arm = svg.querySelector(".arm");
     l.car.setAttribute("visibility", "hidden");
-    head.append(el("h2", "", id), l.button);
+    const actions = el("div", "actions");
+    l.topup.title = "Add 1,000 credits";
+    l.topup.hidden = true;
+    l.topup.onclick = async () => {
+      await post(`/agents/${id}/topup`);
+      refresh(true);
+    };
+    actions.append(l.topup, l.button);
+    head.append(el("h2", "", id), actions);
     remain.append(l.left, " ", l.of);
     fuel.append(l.spent, l.held);
     const foot = el("div", "row");
     foot.append(l.board);
     box.append(svg);
-    l.root.append(head, remain, fuel, box, foot);
+    l.root.append(head, remain, fuel, l.sub, box, foot);
     l.button.onclick = async () => {
       await post(`/agents/${id}/${l.stopped ? "resume" : "stop"}`);
       refresh(true);
@@ -201,18 +218,20 @@
       box.setAttribute("fill", "#0f172a");
       l.car.setAttribute("transform", `translate(${START} 0)`);
       l.car.setAttribute("visibility", "visible");
-      say(l, "Checking", "var(--muted)");
+      say(l, "Checking hold...", "var(--amber)");
       await move(l, STOP_X, 500);
       if (ok) {
-        say(l, `Paid ${fmt(r.actual)}`, "var(--go)");
-        await swing(l, 80, 220);
+        say(l, `Settled: ${fmt(r.actual)}`, "var(--go)");
+        box.setAttribute("fill", "#15803d");
+        await swing(l, 45, 220);
         await move(l, END, 550);
         await swing(l, 0, 220);
       } else {
         say(l, `Blocked: ${r.reason}`, "var(--stop)");
         box.setAttribute("fill", "#dc2626");
-        await wait(450);
-        await move(l, START, 400);
+        await move(l, STOP_X - 36, 180); // bounce off the shut arm
+        await move(l, STOP_X - 22, 120);
+        await wait(350);
       }
       l.car.setAttribute("visibility", "hidden");
     }
@@ -237,7 +256,7 @@
       td(r.recipient, "mono");
       td(fmt(r.amount), "mono num");
       td(r.actual === null ? "–" : fmt(r.actual), "mono num");
-      td(r.latency_ms === null ? "–" : `${r.latency_ms.toFixed(1)}ms`, "mono num");
+      td(r.overhead_ms === null ? "–" : `${r.overhead_ms.toFixed(1)}ms`, "mono num");
       const result = el("td");
       result.append(el("span", `pill ${r.state}`,
         r.state === "denied" ? `Blocked: ${r.reason}` + (r.times > 1 ? ` ×${r.times}` : "") : names[r.state]));
@@ -263,7 +282,13 @@
       l.stopped = a.stopped;
       l.root.classList.toggle("blocked", a.stopped || last?.state === "denied");
       l.left.textContent = fmt(a.budget - a.spent - a.held);
-      l.of.textContent = `left of ${fmt(a.budget)}`;
+      l.of.textContent = `/ ${fmt(a.budget)} credits`;
+      const free = a.budget - a.spent - a.held, need = last?.amount;
+      l.sub.textContent = `${fmt(free)} available · ${fmt(a.held)} held` + (need ? ` · last request needs ${fmt(need)}` : "");
+      l.sub.classList.toggle("short", need > free);
+      l.topup.hidden = !data.demo;
+      l.button.classList.toggle("resume", a.stopped);
+      if (a.stopped || last?.state === "denied") l.queue = l.queue.filter((r) => r.state === "denied");
       l.spent.style.width = (100 * a.spent / a.budget) + "%";
       l.held.style.width = (100 * a.held / a.budget) + "%";
       l.button.textContent = a.stopped ? "Resume agent" : "Stop agent";
@@ -286,6 +311,10 @@
       serve(l);
     }
     seen = new Set(done.map((r) => r.id));
+    const perSecond = data.series.slice(-5).reduce((n, s) => n + s.paid + s.blocked, 0) / 5;
+    const timed = data.recent.filter((r) => r.overhead_ms !== null);
+    const average = timed.reduce((n, r) => n + r.overhead_ms, 0) / timed.length;
+    $("rate").textContent = `${perSecond.toFixed(1)} req/s` + (timed.length ? ` · ${average.toFixed(1)}ms avg` : "");
     drawLedger();
     drawChart();
   }

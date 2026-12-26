@@ -88,6 +88,30 @@ test("the stop button blocks an agent until it is resumed", async () => {
   }
 });
 
+test("top up is demo only, unblocks an agent and is undone by reset", async () => {
+  await db.query("update agents set budget = 100");
+  assert.equal((await post()).status, 402);
+  for (const demo of [false, true]) {
+    const ui = dashboard(db, { demo });
+    await new Promise<void>((ok) => ui.listen(0, "127.0.0.1", ok));
+    const base = `http://127.0.0.1:${(ui.address() as AddressInfo).port}`;
+    const press = (path: string) => fetch(base + path, { method: "POST", headers: { "x-tollgate": "1" } });
+    const budget = async () => Number((await db.query("select budget from agents")).rows[0].budget);
+    try {
+      assert.equal((await press("/agents/a/topup")).status, demo ? 200 : 404);
+      assert.equal(await budget(), demo ? 1100 : 100);
+      if (!demo) continue;
+      assert.equal((await post()).status, 200);
+      const state: any = await (await fetch(`${base}/state`)).json();
+      assert.ok(state.recent.every((r: any) => r.overhead_ms > 0));
+      await press("/reset");
+      assert.equal(await budget(), 100);
+    } finally {
+      ui.close();
+    }
+  }
+});
+
 test("reset exists only in demo mode and clears finished requests", async () => {
   await post();
   for (const demo of [false, true]) {

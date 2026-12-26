@@ -11,15 +11,16 @@ const assets: Record<string, [string, Buffer]> = {
 
 /**
  * Operator screen. It has no login, so only listen on 127.0.0.1.
- * `demo` enables the reset button, which deletes history: never use it on real data,
- * because a retry of a deleted request would be paid again.
+ * `demo` enables reset and top up. Never use it on real data: reset deletes history,
+ * so a retry of a deleted request would be paid again.
  */
 export function dashboard(db: pg.Pool, { demo = false } = {}): Server {
+  const startBudget = new Map<string, number>(); // budgets before any top up
   async function state() {
     const agents = (await db.query("select id, budget, held, spent, stopped from agents order by id")).rows;
     const recent = (await db.query(
       `select id, agent_id, recipient, amount, state, reason, actual, created_at,
-         case when state = 'settled' then extract(epoch from updated_at - created_at)::float8 * 1000 end as latency_ms
+         overhead_ms
        from intents order by created_at desc limit 100`)).rows;
     const blocked = (await db.query(
       "select count(*)::int as count, coalesce(sum(amount),0)::float8 as amount from intents where state='denied'")).rows[0];
@@ -44,7 +45,10 @@ export function dashboard(db: pg.Pool, { demo = false } = {}): Server {
         (select id from intents where state in ('settled','released','denied'))`);
       await c.query("delete from intents where state in ('settled','released','denied')");
       await c.query("update agents set spent = 0, stopped = false");
+      for (const [id, budget] of startBudget)
+        await c.query("update agents set budget = greatest($2::bigint, held) where id=$1", [id, budget]);
       await c.query("commit");
+      startBudget.clear();
     } catch (e) {
       await c.query("rollback");
       throw e;
@@ -65,6 +69,14 @@ export function dashboard(db: pg.Pool, { demo = false } = {}): Server {
       // A custom header cannot be sent by another site's form.
       if (req.method !== "POST" || req.headers["x-tollgate"] !== "1") return json(404, {});
       if (demo && req.url === "/reset") { await reset(); return json(200, {}); }
+      const top = demo && req.url?.match(/^\/agents\/([\w-]+)\/topup$/);
+      if (top) {
+        const out = await db.query(
+          "update agents set budget = budget + 1000 where id=$1 returning budget - 1000 as before", [top[1]]);
+        if (!out.rowCount) return json(404, {});
+        if (!startBudget.has(top[1])) startBudget.set(top[1], Number(out.rows[0].before));
+        return json(200, {});
+      }
       const action = req.url?.match(/^\/agents\/([\w-]+)\/(stop|resume)$/);
       if (!action) return json(404, {});
       const out = await db.query("update agents set stopped=$2 where id=$1", [action[1], action[2] === "stop"]);
