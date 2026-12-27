@@ -1,6 +1,6 @@
 // Gateway, dashboard and two looping agents. Ctrl+C to stop.
 // A host sets PORT: the dashboard is then public, so it needs a password. The gateway never is.
-// WARNING: recreates the tables in the database.
+// Uses a non-destructive schema bootstrap; demo seed IDs must be unused.
 import { readFileSync } from "node:fs";
 import pg from "pg";
 import { Firewall } from "./firewall.ts";
