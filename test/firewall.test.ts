@@ -134,5 +134,5 @@ test("rate limit resets after a minute", async () => {
   await fw.spend(req("1"));
   assert.equal((await fw.spend(req("2"))).reason, "rate limit");
   await db.query("update agents set window_start = window_start - interval '61 seconds'");
-  assert.equal((await fw.spend(req("3")).state, "settled");
+  assert.equal((await fw.spend(req("3"))).state, "settled");
 });
