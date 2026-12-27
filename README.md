@@ -183,6 +183,20 @@ that amount exactly; it cannot reverse a charge already made outside the system.
 Future requests are denied when recorded spend plus active reservations exceed
 the agent's budget.
 
+## Security notes
+
+Agent API keys are stored as SHA-256 digests rather than plaintext. Use randomly
+generated, high-entropy keys (for example, 32 random bytes encoded as base64url),
+keep them out of source control, and rotate them if exposed. The example keys in
+the demo scripts are intentionally predictable and are not production credentials.
+
+The gateway limits request size, validates model and message fields, and applies
+HTTP header/body timeouts. The dashboard uses expiring in-memory sessions,
+HttpOnly cookies, SameSite protection, login throttling, and a custom request
+header for state-changing actions. Restarting the dashboard invalidates sessions.
+These controls reduce common risks but are not a substitute for a security review
+of the surrounding network, reverse proxy, database, and deployment environment.
+
 ## Dashboard and operations
 
 Run the local live demo:
