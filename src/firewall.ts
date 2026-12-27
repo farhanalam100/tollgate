@@ -45,10 +45,10 @@ export class Firewall {
     if (!r || typeof r !== "object") throw new Error("request is required");
     if (typeof r.agent !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(r.agent))
       throw new Error("agent id is invalid");
-    if (typeof r.key !== "string" || r.key.length < 1 || r.key.length > 200 || !/^[\\x21-\\x7E]+$/.test(r.key))
+    if (typeof r.key !== "string" || r.key.length < 1 || r.key.length > 200 || !/^[\x21-\x7E]+$/.test(r.key))
       throw new Error("request key must be 1–200 visible ASCII characters");
     if (typeof r.recipient !== "string" || r.recipient.length < 1 || r.recipient.length > 256 ||
-        /[\\x00-\\x1F\\x7F]/.test(r.recipient))
+        /[\x00-\x1F\\x7F]/.test(r.recipient))
       throw new Error("recipient is invalid");
     if (r.kind !== undefined && r.kind !== "payment" && r.kind !== "model")
       throw new Error("request kind is invalid");
