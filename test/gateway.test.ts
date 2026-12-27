@@ -16,7 +16,7 @@ const server = gateway(new Firewall(db, new FakeProvider()), counting);
 let url = "";
 
 before(async () => {
-  await db.query(readFileSync(new URL("../src/schema.sql", import.meta.url), "utf8"));
+  await db.query(readFileSync(new URL("./schema.sql", import.meta.url), "utf8"));
   await new Promise<void>((ok) => server.listen(0, ok));
   url = `http://localhost:${(server.address() as AddressInfo).port}/v1/chat/completions`;
 });
