@@ -1,5 +1,5 @@
 // A stuck agent keeps calling the model until the firewall stops it.
-// Uses a non-destructive schema bootstrap; demo seed IDs must be unused.
+// Applies versioned database migrations; demo seed inserts are idempotent.
 import type { AddressInfo } from "node:net";
 import pg from "pg";
 import { Firewall } from "./firewall.ts";
