@@ -1,5 +1,5 @@
 // How fast is the gateway, and does the budget hold under load? Uses the fake model.
-// WARNING: recreates the tables in the database.
+// TEST ONLY: resets tables in the configured database; use a disposable database.
 import { fork } from "node:child_process";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
@@ -10,7 +10,7 @@ import { hashKey } from "../src/gateway.ts";
 const url = process.env.DATABASE_URL ?? "postgres://toll:toll@localhost:5432/tollgate";
 const SECONDS = Number(process.env.SECONDS ?? 10);
 const db = new pg.Pool({ connectionString: url });
-const schema = readFileSync(new URL("../src/schema.sql", import.meta.url), "utf8");
+const schema = readFileSync(new URL("../test/schema.sql", import.meta.url), "utf8");
 const body = JSON.stringify({ model: "fake-1", max_tokens: 100, messages: [{ role: "user", content: "hello" }] });
 
 async function run(agents: number, concurrency: number, budget: number) {
