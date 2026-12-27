@@ -7,7 +7,7 @@ import { FakeProvider, type Fault } from "../src/provider.ts";
 
 const db = new pg.Pool({
   connectionString: process.env.DATABASE_URL ?? "postgres://toll:toll@localhost:5432/tollgate", max: 20 });
-before(async () => { await db.query(readFileSync(new URL("../src/schema.sql", import.meta.url), "utf8")); });
+before(async () => { await db.query(readFileSync(new URL("./schema.sql", import.meta.url), "utf8")); });
 beforeEach(async () => { await db.query("truncate events, intents, allowed, agents restart identity"); });
 after(() => db.end());
 
