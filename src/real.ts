@@ -1,5 +1,5 @@
 // Sends a few real requests through the gateway with a small budget.
-// Uses a non-destructive schema bootstrap; demo seed IDs must be unused.
+// Applies versioned database migrations; demo seed inserts are idempotent.
 import type { AddressInfo } from "node:net";
 import pg from "pg";
 import { Firewall } from "./firewall.ts";
