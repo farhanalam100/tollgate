@@ -19,6 +19,9 @@ export class Firewall {
   crash: (p: CrashPoint) => void; // tests use this to kill a request midway
   constructor(db: pg.Pool, provider: Provider, crash: (p: CrashPoint) => void = () => {}) {
     this.db = db; this.provider = provider; this.crash = crash;
+    // Without these, a database restart is an unhandled 'error' event and ends the process.
+    db.on("error", (e) => console.error("database connection lost:", e.message));
+    db.on("connect", (c) => c.on("error", () => {})); // the query using it reports the failure
   }
 
   private async tx<T>(fn: (c: pg.PoolClient) => Promise<T>): Promise<T> {
@@ -29,7 +32,8 @@ export class Firewall {
       await c.query("commit");
       return out;
     } catch (e) {
-      await c.query("rollback");
+      // If the connection is gone, rollback fails too. Keep the first error.
+      await c.query("rollback").catch(() => {});
       throw e;
     } finally {
       c.release();
@@ -41,7 +45,7 @@ export class Firewall {
     if (!Number.isSafeInteger(r.amount) || r.amount <= 0) throw new Error("amount must be a positive integer");
     return this.tx(async (c) => {
       // The row lock makes all decisions for one agent happen one at a time.
-            const agent = (await c.query(`select *, window_start < clock_timestamp() - interval '1 minute' as window_over
+      const agent = (await c.query(`select *, window_start < clock_timestamp() - interval '1 minute' as window_over
          from agents where id=$1 for update`, [r.agent])).rows[0];
       if (!agent) throw new Error("unknown agent");
       const old: Intent | undefined = (await c.query(
@@ -62,7 +66,7 @@ export class Firewall {
         `insert into intents (id, agent_id, request_key, recipient, amount, state, reason, kind)
          values ($1,$2,$3,$4,$5,$6,$7,$8) returning *`,
         [randomUUID(), r.agent, r.key, r.recipient, r.amount, reason ? "denied" : "held", reason, r.kind ?? "payment"])).rows[0];
-            if (!reason) await c.query(
+      if (!reason) await c.query(
         `update agents set held = held + $2, window_count = $3,
            window_start = case when $4 then clock_timestamp() else window_start end
          where id=$1`, [r.agent, r.amount, recent + 1, agent.window_over]);

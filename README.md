@@ -54,8 +54,11 @@ Needs Node 22.18 or newer and Postgres. **The tests drop and recreate the tables
 
 `npm run test:crash` runs the gateway as a separate process, kills it with
 `kill -9` at random moments while requests are in flight, restarts it, recovers,
-and checks the books against a payment provider that stayed alive. It covers the
-server dying, not the database or the provider.
+and checks the books against a payment provider that stayed alive. This covers the server dying.
+
+`npm run test:db` crashes a temporary Postgres while money is moving, restarts it,
+and checks that the same server process carries on and the books still match. It
+does not cover losing the disk or a power cut.
 
 ## Limits of this version
 

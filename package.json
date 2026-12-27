@@ -10,7 +10,8 @@
     "live": "node src/live.ts",
     "test:crash": "node test/crash/run.ts",
     "real": "node --env-file=.env src/real.ts",
-    "load": "node load/run.ts"
+    "load": "node load/run.ts",
+    "test:db": "node test/crash/db.ts"
   },
   "keywords": [],
   "author": "",
