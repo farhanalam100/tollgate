@@ -82,6 +82,7 @@ MODEL_API_KEY=your-provider-api-key
 MODEL_NAME=gemini-3.1-flash-lite
 MODEL_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
 MODEL_REASONING=low
+MODEL_TIMEOUT_MS=25000
 ```
 
 Then run:
@@ -96,8 +97,10 @@ provider attempt per intent; a timeout or unexpected provider response is treate
 as an unknown billing outcome, not as proof that no charge occurred.
 
 Remote model endpoints must use HTTPS. HTTP is allowed only for loopback testing.
-The request timeout defaults to 25 seconds and can be configured through the
-adapter's `timeoutMs` option when embedding it in another application.
+The request timeout defaults to 25 seconds and can be configured with
+`MODEL_TIMEOUT_MS` in the real-model example or through the adapter's
+`timeoutMs` option when embedding it in another application. Keep it shorter
+than the stale-intent recovery threshold so recovery does not race an active call.
 
 ## Gateway API
 
