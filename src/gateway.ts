@@ -48,7 +48,7 @@ export function gateway(fw: Firewall, model: Model): Server {
       if (req.method !== "POST" || req.url !== "/v1/chat/completions") return fail(404, "not found");
 
       const authorization = req.headers.authorization ?? "";
-      const authMatch = /^Bearer ([^\\s]{1,512})$/i.exec(authorization);
+      const authMatch = /^Bearer ([^\s]{1,512})$/i.exec(authorization);
       if (!authMatch) return fail(401, "bad api key");
 
       let body: unknown;
@@ -79,7 +79,7 @@ export function gateway(fw: Firewall, model: Model): Server {
 
       const rawRequestKey = req.headers["idempotency-key"];
       if (Array.isArray(rawRequestKey) || (rawRequestKey !== undefined &&
-          (rawRequestKey.length < 1 || rawRequestKey.length > 200 || !/^[\\x21-\\x7E]+$/.test(rawRequestKey))))
+          (rawRequestKey.length < 1 || rawRequestKey.length > 200 || !/^[\x21-\x7E]+$/.test(rawRequestKey))))
         return fail(400, "idempotency-key must be 1–200 visible ASCII characters");
       const requestKey = rawRequestKey ?? randomUUID();
 
