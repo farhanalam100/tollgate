@@ -26,7 +26,7 @@ function endpoint(baseUrl: string): string {
 export function openAiModel(config: ModelConfig): Model {
   const { apiKey, reasoningEffort } = config;
   const timeoutMs = config.timeoutMs ?? 25_000;
-  if (!apiKey || apiKey.length > 4096 || /[\\r\\n]/.test(apiKey))
+  if (!apiKey || apiKey.length > 4096 || /[\r\n]/.test(apiKey))
     throw new Error("model API key is required and must be a valid header value");
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300_000)
     throw new Error("model timeout must be an integer from 1 to 300000 ms");
