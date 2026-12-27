@@ -165,3 +165,16 @@ test("rate limit resets after a minute", async () => {
   await db.query("update agents set window_start = window_start - interval '61 seconds'");
   assert.equal((await fw.spend(req("3"))).state, "settled");
 });
+
+
+test("firewall rejects malformed request fields before touching the ledger", async () => {
+  await agent(1000);
+  const fw = new Firewall(db, new FakeProvider());
+  const base = req("valid");
+  await assert.rejects(fw.authorize({ ...base, key: "bad\\nkey" }), /visible ASCII/);
+  await assert.rejects(fw.authorize({ ...base, agent: "../other" }), /agent id/);
+  await assert.rejects(fw.authorize({ ...base, recipient: "" }), /recipient/);
+  await assert.rejects(fw.authorize({ ...base, amount: Number.MAX_SAFE_INTEGER + 1 }), /safe integer/);
+  await assert.rejects(fw.authorize({ ...base, kind: "unknown" as any }), /kind/);
+  assert.equal((await db.query("select count(*)::int as n from intents")).rows[0].n, 0);
+});
