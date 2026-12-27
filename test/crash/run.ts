@@ -13,7 +13,7 @@ import { providerServer, httpProvider } from "./provider.ts";
 const url = process.env.DATABASE_URL ?? "postgres://toll:toll@localhost:5432/tollgate";
 const ROUNDS = Number(process.env.ROUNDS ?? 25);
 const db = new pg.Pool({ connectionString: url });
-await db.query(readFileSync(new URL("../../src/schema.sql", import.meta.url), "utf8"));
+await db.query(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
 
 const provider = providerServer();
 await new Promise<void>((ok) => provider.server.listen(0, "127.0.0.1", ok));
