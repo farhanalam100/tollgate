@@ -11,7 +11,8 @@
     "test:crash": "node test/crash/run.ts",
     "real": "node --env-file=.env src/real.ts",
     "load": "node load/run.ts",
-    "test:db": "node test/crash/db.ts"
+    "test:db": "node test/crash/db.ts",
+    "migrate": "node src/migrate-cli.ts"
   },
   "keywords": [],
   "author": "",
