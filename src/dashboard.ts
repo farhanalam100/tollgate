@@ -117,9 +117,10 @@ export function dashboard(db: pg.Pool, { demo = false, password = "" } = {}): Se
       "set-cookie": `tg_session=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${HOURS_12}${secure}` }).end();
   }
 
-  return createServer(async (req, res) => {
+  const server = createServer(async (req, res) => {
     const json = (status: number, body: unknown) =>
-      res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
+      res.writeHead(status, { "content-type": "application/json",
+        "cache-control": "no-store", "x-content-type-options": "nosniff" }).end(JSON.stringify(body));
     try {
       // With no password, this stops another website from reaching us through a renamed address.
       if (!password && !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host ?? "")) return json(403, {});
@@ -163,4 +164,9 @@ export function dashboard(db: pg.Pool, { demo = false, password = "" } = {}): Se
       if (!res.headersSent) json(500, {});
     }
   });
+  server.headersTimeout = 10_000;
+  server.requestTimeout = 15_000;
+  server.keepAliveTimeout = 5_000;
+  server.maxRequestsPerSocket = 100;
+  return server;
 }
