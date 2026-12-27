@@ -41,7 +41,7 @@ test("Prometheus metrics expose agent balances and intent states", async () => {
     assert.match(body, /tollgate_agent_held\{agent="metrics-agent"\} 20/);
     assert.match(body, /tollgate_agent_spent\{agent="metrics-agent"\} 30/);
   } finally {
-    server.close();
+    await closeServer(server);
   }
 });
 
@@ -52,6 +52,6 @@ test("metrics endpoint requires dashboard authentication when configured", async
     const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/metrics`;
     assert.equal((await fetch(url)).status, 401);
   } finally {
-    server.close();
+    await closeServer(server);
   }
 });
