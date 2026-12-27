@@ -171,7 +171,7 @@ test("firewall rejects malformed request fields before touching the ledger", asy
   await agent(1000);
   const fw = new Firewall(db, new FakeProvider());
   const base = req("valid");
-  await assert.rejects(fw.authorize({ ...base, key: "bad\\nkey" }), /visible ASCII/);
+  await assert.rejects(fw.authorize({ ...base, key: "bad\nkey" }), /visible ASCII/);
   await assert.rejects(fw.authorize({ ...base, agent: "../other" }), /agent id/);
   await assert.rejects(fw.authorize({ ...base, recipient: "" }), /recipient/);
   await assert.rejects(fw.authorize({ ...base, amount: Number.MAX_SAFE_INTEGER + 1 }), /safe integer/);
