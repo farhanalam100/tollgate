@@ -62,7 +62,7 @@ try {
   await new Promise<void>((ok) => provider.server.listen(0, "127.0.0.1", ok));
   const providerUrl = `http://127.0.0.1:${(provider.server.address() as { port: number }).port}`;
   const fw = new Firewall(db, httpProvider(providerUrl));
-  await db.query(readFileSync(new URL("../../src/schema.sql", import.meta.url), "utf8"));
+  await db.query(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
 
   // One server process for every round: it has to survive all the database crashes.
   victim = fork(new URL("./db-victim.ts", import.meta.url),
