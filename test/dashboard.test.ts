@@ -50,7 +50,9 @@ test("metrics endpoint requires dashboard authentication when configured", async
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   try {
     const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/metrics`;
-    assert.equal((await fetch(url)).status, 401);
+    const response = await fetch(url);
+    assert.equal(response.status, 401);
+    await response.arrayBuffer();
   } finally {
     await closeServer(server);
   }
