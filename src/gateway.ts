@@ -37,9 +37,13 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
 }
 
 export function gateway(fw: Firewall, model: Model): Server {
-  return createServer(async (req, res) => {
+  const server = createServer(async (req, res) => {
     const send = (status: number, body: unknown) => {
-      res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
+      res.writeHead(status, {
+        "content-type": "application/json",
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+      }).end(JSON.stringify(body));
     };
     const fail = (status: number, message: string) => send(status, { error: { message } });
     const started = performance.now();
