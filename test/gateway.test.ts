@@ -33,6 +33,23 @@ const post = (b: object = body, headers: Record<string, string> = {}) =>
   fetch(url, { method: "POST", headers: { authorization: "Bearer k", ...headers }, body: JSON.stringify(b) });
 const agent = async () => (await db.query("select held, spent from agents")).rows[0];
 
+test("gateway rejects malformed authorization and request shapes before calling the model", async () => {
+  assert.equal((await fetch(url, { method: "POST", headers: { authorization: "k" }, body: JSON.stringify(body) })).status, 401);
+  assert.equal((await post({ ...body, model: "../admin" })).status, 400);
+  assert.equal((await post({ ...body, messages: [{ role: "root", content: "hello" }] })).status, 400);
+  assert.equal((await post({ ...body, messages: [{ role: "user", content: "x".repeat(64_001) }] })).status, 400);
+  assert.equal((await post({ ...body, messages: Array.from({ length: 101 }, () => body.messages[0]) })).status, 400);
+  assert.equal((await post(body, { "idempotency-key": "bad key with spaces" })).status, 400);
+  assert.equal(calls, 0);
+});
+
+test("gateway rejects oversized JSON bodies with 413", async () => {
+  const large = JSON.stringify({ ...body, messages: [{ role: "user", content: "x".repeat(1_000_001) }] });
+  const res = await fetch(url, { method: "POST", headers: { authorization: "Bearer k", "content-type": "application/json" }, body: large });
+  assert.equal(res.status, 413);
+  assert.equal(calls, 0);
+});
+
 test("a call is answered and charged its real cost", async () => {
   const res = await post();
   assert.equal(res.status, 200);
