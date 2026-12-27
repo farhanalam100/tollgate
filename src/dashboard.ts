@@ -1,5 +1,6 @@
-import { createServer, type Server } from "node:http";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { readFileSync } from "node:fs";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type pg from "pg";
 
 const file = (name: string) => readFileSync(new URL(name, import.meta.url));
@@ -10,11 +11,22 @@ const assets: Record<string, [string, Buffer]> = {
 };
 
 /**
- * Operator screen. It has no login, so only listen on 127.0.0.1.
+ * Operator screen. Without a password it only answers to localhost. With one, every
+ * request needs it; use HTTPS if it is reachable from other machines.
  * `demo` enables reset and top up. Never use it on real data: reset deletes history,
  * so a retry of a deleted request would be paid again.
  */
-export function dashboard(db: pg.Pool, { demo = false } = {}): Server {
+const loginPage = file("./login.html").toString();
+
+export function dashboard(db: pg.Pool, { demo = false, password = "" } = {}): Server {
+  if (password && password.length < 12) throw new Error("dashboard password needs at least 12 characters");
+  const digest = (s: string) => createHash("sha256").update(s).digest();
+  const expected = digest(password);
+  const HOURS_12 = 12 * 60 * 60;
+  const sessions = new Map<string, number>(); // token -> expiry; a restart logs everyone out
+  let failures: number[] = []; // times of recent wrong passwords
+  const token = (cookie = "") => /(?:^|; )tg_session=([0-9a-f]{64})/.exec(cookie)?.[1] ?? "";
+  const loggedIn = (cookie?: string) => (sessions.get(token(cookie)) ?? 0) > Date.now();
   const startBudget = new Map<string, number>(); // budgets before any top up
   async function state() {
     const agents = (await db.query("select id, budget, held, spent, stopped from agents order by id")).rows;
@@ -32,7 +44,7 @@ export function dashboard(db: pg.Pool, { demo = false } = {}): Server {
        left join intents i on i.created_at >  now() - (s.ago + 1) * interval '1 second'
                           and i.created_at <= now() - s.ago * interval '1 second'
        group by s.ago order by s.ago desc`)).rows;
-    return { demo, agents, recent, blocked, series };
+    return { demo, auth: Boolean(password), agents, recent, blocked, series };
   }
 
   /** Clears finished requests. Money still on hold is left alone so in-flight calls can finish. */
@@ -57,12 +69,44 @@ export function dashboard(db: pg.Pool, { demo = false } = {}): Server {
     }
   }
 
+  const showLogin = (res: ServerResponse, status: number, error = "") =>
+    res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" })
+      .end(loginPage.replace("{{error}}", error));
+
+  async function login(req: IncomingMessage, res: ServerResponse) {
+    let body = "";
+    for await (const chunk of req) {
+      body += chunk;
+      if (body.length > 2000) return showLogin(res, 413, "That is too long.");
+    }
+    // 10 wrong guesses a minute, counted for everyone: a proxy can hide who is asking.
+    failures = failures.filter((t) => t > Date.now() - 60_000);
+    if (failures.length >= 10) return showLogin(res, 429, "Too many wrong passwords. Wait a minute.");
+    if (!timingSafeEqual(digest(new URLSearchParams(body).get("password") ?? ""), expected)) {
+      failures.push(Date.now());
+      return showLogin(res, 401, "Wrong password.");
+    }
+    const id = randomBytes(32).toString("hex");
+    sessions.set(id, Date.now() + HOURS_12 * 1000);
+    const secure = req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
+    res.writeHead(303, { location: "/",
+      "set-cookie": `tg_session=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${HOURS_12}${secure}` }).end();
+  }
+
   return createServer(async (req, res) => {
     const json = (status: number, body: unknown) =>
       res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
     try {
-      // Stops another website from reaching this server through a renamed address.
-      if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host ?? "")) return json(403, {});
+      // With no password, this stops another website from reaching us through a renamed address.
+      if (!password && !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host ?? "")) return json(403, {});
+      if (password && !req.url?.endsWith(".woff2")) {
+        if (req.method === "POST" && req.url === "/login") return await login(req, res);
+        if (!loggedIn(req.headers.cookie)) return req.url === "/" ? showLogin(res, 401) : json(401, {});
+        if (req.method === "POST" && req.url === "/logout" && req.headers["x-tollgate"] === "1") {
+          sessions.delete(token(req.headers.cookie));
+          return json(200, {});
+        }
+      }
       const asset = assets[req.url ?? ""];
       if (req.method === "GET" && asset) return res.writeHead(200, { "content-type": asset[0] }).end(asset[1]);
       if (req.method === "GET" && req.url === "/state") return json(200, await state());

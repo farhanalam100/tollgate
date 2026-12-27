@@ -138,3 +138,37 @@ test("a refused model call gives the money back", async () => {
   assert.equal(out.state, "released");
   assert.deepEqual(await agent(), { held: 0, spent: 0 });
 });
+
+test("with a password set, you must log in, guesses are limited, and log out works", async () => {
+  assert.throws(() => dashboard(db, { password: "short" }), /12 characters/);
+  const ui = dashboard(db, { password: "correct horse battery" });
+  await new Promise<void>((ok) => ui.listen(0, "127.0.0.1", ok));
+  const base = `http://127.0.0.1:${(ui.address() as AddressInfo).port}`;
+  const login = (password: string) => fetch(`${base}/login`,
+    { method: "POST", body: new URLSearchParams({ password }), redirect: "manual" });
+  const post = (path: string, cookie = "") =>
+    fetch(base + path, { method: "POST", headers: { "x-tollgate": "1", cookie } });
+  const stopped = async () => (await db.query("select stopped from agents where id='a'")).rows[0].stopped;
+  try {
+    assert.match(await (await fetch(`${base}/`)).text(), /action="\/login"/);
+    assert.equal((await fetch(`${base}/state`)).status, 401);
+    assert.equal((await post("/agents/a/stop")).status, 401);
+    assert.equal((await post("/agents/a/stop", `tg_session=${"0".repeat(64)}`)).status, 401);
+    assert.equal(await stopped(), false);
+
+    const ok = await login("correct horse battery");
+    assert.equal(ok.status, 303);
+    const set = ok.headers.get("set-cookie")!;
+    assert.match(set, /HttpOnly; SameSite=Strict/);
+    const cookie = set.split(";")[0];
+    assert.equal((await post("/agents/a/stop", cookie)).status, 200);
+    assert.equal(await stopped(), true);
+    assert.equal((await post("/logout", cookie)).status, 200);
+    assert.equal((await post("/agents/a/resume", cookie)).status, 401);
+
+    for (let i = 0; i < 10; i++) assert.equal((await login("wrong password!")).status, 401);
+    assert.equal((await login("correct horse battery")).status, 429);
+  } finally {
+    ui.close();
+  }
+});

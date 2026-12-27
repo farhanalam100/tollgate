@@ -68,7 +68,7 @@ does not cover losing the disk or a power cut.
 - `npm run real` calls a real model. The demos use a fake one. If a provider ever
   bills more than the hold, only the hold is recorded and a warning is printed.
 - The model is a fake in the demos. No streaming or payment endpoint yet.
-- The dashboard has no login and listens only on this computer. Its reset button
+- The dashboard listens only on this computer. Set `DASHBOARD_PASSWORD` (12+ characters) to require a login; it needs HTTPS if exposed. Its reset button
   exists only in `npm run live` and deletes history, so it is for demos only.
 - The rate limit uses fixed one-minute windows, so up to twice the limit can pass around a window boundary.
 - A rejected model call (400, 401, 403, 404, 429) is released at once. After a 5xx or timeout the provider may still have billed, so the hold stays until recovery charges it.

@@ -23,7 +23,7 @@ for (const a of agents) {
 const fw = new Firewall(db, new FakeProvider());
 setInterval(() => fw.recover(30_000).catch(console.error), 10_000);
 gateway(fw, fakeModel).listen(8787, "127.0.0.1");
-dashboard(db, { demo: true }).listen(8788, "127.0.0.1", () => console.log("Dashboard: http://localhost:8788"));
+dashboard(db, { demo: true, password: process.env.DASHBOARD_PASSWORD }).listen(8788, "127.0.0.1", () => console.log("Dashboard: http://localhost:8788"));
 
 for (const a of agents) {
   const call = async () => {

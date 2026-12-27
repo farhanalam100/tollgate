@@ -95,6 +95,7 @@
   <div class="kpi" title="Sum of the worst-case cost of every blocked request"><strong id="prevented">0</strong><span>spend attempts blocked</span></div>
   <button id="pause">Pause live feed</button>
   <button id="reset" hidden>Reset budgets</button>
+  <button id="logout" hidden>Log out</button>
 </header>
 <div class="headline" id="headline" role="status"><strong id="headTitle">Connecting</strong><span>Tollgate stops AI agents from spending past their budget.</span></div>
 <main>
@@ -329,10 +330,12 @@
     if (paused && !force) return;
     try {
       const res = await fetch("/state");
+      if (res.status === 401) return location.reload(); // session over: show the login page
       if (!res.ok) throw new Error();
       const next = await res.json();
       if (paused && !force) return;
       data = next;
+      $("logout").hidden = !next.auth;
       draw();
       connection(paused ? "paused" : "ok", paused ? "Feed paused, agents still running" : "Updating live");
     } catch {
@@ -350,6 +353,10 @@
     await post("/reset");
     for (const l of lanes.values()) l.queue.length = 0;
     refresh(true);
+  };
+  $("logout").onclick = async () => {
+    await post("/logout");
+    location.reload();
   };
   $("filters").onclick = (e) => {
     if (!e.target.dataset.f) return;
