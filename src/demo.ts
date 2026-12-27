@@ -1,5 +1,5 @@
 // A stuck agent keeps calling the model until the firewall stops it.
-// WARNING: recreates the tables in the database.
+// Uses a non-destructive schema bootstrap; demo seed IDs must be unused.
 import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import pg from "pg";
