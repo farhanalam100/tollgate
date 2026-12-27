@@ -1,7 +1,7 @@
 {
   "name": "tollgate",
   "version": "1.0.0",
-  "description": "",
+  "description": "A PostgreSQL-backed spending firewall for AI agents with budgets, idempotency, and crash recovery.",
   "main": "index.js",
   "scripts": {
     "test": "node --test --test-concurrency=1 test/*.test.ts",
@@ -14,7 +14,14 @@
     "test:db": "node test/crash/db.ts",
     "migrate": "node src/migrate-cli.ts"
   },
-  "keywords": [],
+  "keywords": [
+    "ai-agents",
+    "spending-controls",
+    "postgresql",
+    "idempotency",
+    "openai-compatible",
+    "budget-enforcement"
+  ],
   "author": "",
   "license": "ISC",
   "dependencies": {
