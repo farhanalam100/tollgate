@@ -1,5 +1,5 @@
 // Sends a few real requests through the gateway with a small budget.
-// WARNING: recreates the tables in the database.
+// Uses a non-destructive schema bootstrap; demo seed IDs must be unused.
 import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import pg from "pg";
