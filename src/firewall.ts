@@ -78,6 +78,8 @@ export class Firewall {
   /** Move an intent from one state to another, only if nobody else moved it first. */
   private async move(id: string, from: State, to: State, actual: number | null = null,
     response: unknown = null): Promise<boolean> {
+    if (to === "settled" && (!Number.isSafeInteger(actual) || actual! < 0))
+      throw new Error("actual cost must be a non-negative safe integer");
     return this.tx(async (c) => {
       const res = await c.query(
         `update intents set state=$3, actual=$4, response=$5, updated_at=clock_timestamp()
@@ -86,7 +88,7 @@ export class Firewall {
       const { agent_id, amount } = res.rows[0];
       if (to === "settled" || to === "released")
         await c.query("update agents set held = held - $2, spent = spent + $3 where id=$1",
-          [agent_id, amount, actual ?? 0]);
+          [agent_id, amount, to === "settled" ? actual : 0]);
       await c.query("insert into events (intent_id, state) values ($1,$2)", [id, to]);
       return true;
     });
@@ -110,7 +112,7 @@ export class Firewall {
       const done = call ? await call(intent.id)
         : { cost: await this.provider.charge(intent.id, intent.recipient, intent.amount), response: null };
       this.crash("after_provider");
-      await this.move(intent.id, "sending", "settled", Math.min(done.cost, intent.amount), done.response ?? null);
+      await this.move(intent.id, "sending", "settled", done.cost, done.response ?? null);
     } catch (e) {
       if (e instanceof Crash) throw e;
       console.error(e instanceof Error ? e.message : e);
