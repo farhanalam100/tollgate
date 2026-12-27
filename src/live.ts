@@ -1,4 +1,5 @@
 // Gateway, dashboard and two looping agents. Ctrl+C to stop.
+// A host sets PORT: the dashboard is then public, so it needs a password. The gateway never is.
 // WARNING: recreates the tables in the database.
 import { readFileSync } from "node:fs";
 import pg from "pg";
@@ -6,6 +7,10 @@ import { Firewall } from "./firewall.ts";
 import { FakeProvider } from "./provider.ts";
 import { gateway, fakeModel, hashKey } from "./gateway.ts";
 import { dashboard } from "./dashboard.ts";
+
+const hosted = Boolean(process.env.PORT);
+const password = process.env.DASHBOARD_PASSWORD;
+if (hosted && !password) throw new Error("set DASHBOARD_PASSWORD before putting the dashboard online");
 
 const db = new pg.Pool({
   connectionString: process.env.DATABASE_URL ?? "postgres://toll:toll@localhost:5432/tollgate" });
@@ -23,7 +28,22 @@ for (const a of agents) {
 const fw = new Firewall(db, new FakeProvider());
 setInterval(() => fw.recover(30_000).catch(console.error), 10_000);
 gateway(fw, fakeModel).listen(8787, "127.0.0.1");
-dashboard(db, { demo: true, password: process.env.DASHBOARD_PASSWORD }).listen(8788, "127.0.0.1", () => console.log("Dashboard: http://localhost:8788"));
+const port = Number(process.env.PORT ?? 8788);
+dashboard(db, { demo: true, password }).listen(port, hosted ? "0.0.0.0" : "127.0.0.1",
+  () => console.log(`Dashboard: http://localhost:${port}`));
+
+// Online, this runs unattended: give the agents money again and keep the database small.
+if (hosted) setInterval(async () => {
+  try {
+    for (const a of agents)
+      await db.query("update agents set spent = 0, budget = greatest($2::bigint, held) where id=$1", [a.id, a.budget]);
+    const old = "state in ('settled','released','denied') and created_at < now() - interval '10 minutes'";
+    await db.query(`delete from events where intent_id in (select id from intents where ${old})`);
+    await db.query(`delete from intents where ${old}`);
+  } catch (e) {
+    console.error(e);
+  }
+}, 90_000);
 
 for (const a of agents) {
   const call = async () => {

@@ -327,7 +327,7 @@
 
   // `force` redraws once after a button press, even while the feed is paused.
   async function refresh(force) {
-    if (paused && !force) return;
+    if ((paused || document.hidden) && !force) return; // a hidden tab costs a free host bandwidth
     try {
       const res = await fetch("/state");
       if (res.status === 401) return location.reload(); // session over: show the login page
