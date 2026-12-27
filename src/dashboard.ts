@@ -86,9 +86,9 @@ export function dashboard(db: pg.Pool, { demo = false, password = "" } = {}): Se
       "# HELP tollgate_agent_stopped Whether an agent is stopped (1) or running (0).",
       "# TYPE tollgate_agent_stopped gauge",
       ...agents.map((a) => `tollgate_agent_stopped{agent="${label(a.id)}"} ${a.stopped ? 1 : 0}`),
-      "# HELP tollgate_intents_total Number of intents by current state.",
-      "# TYPE tollgate_intents_total gauge",
-      ...states.map((x) => `tollgate_intents_total{state="${label(x.state)}"} ${x.count}`),
+      "# HELP tollgate_intents_current Number of intents by current state.",
+      "# TYPE tollgate_intents_current gauge",
+      ...states.map((x) => `tollgate_intents_current{state="${label(x.state)}"} ${x.count}`),
     ];
     return lines.join("\n") + "\n";
   }
