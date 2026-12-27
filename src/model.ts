@@ -22,10 +22,18 @@ export function openAiModel({ apiKey, baseUrl, reasoningEffort }: ModelConfig): 
       throw new Error(message); // unknown outcome: the hold stays
     }
     const out: any = await res.json();
-    const { prompt_tokens: input, total_tokens: total } = out.usage ?? {};
-    if (!Number.isInteger(input) || !Number.isInteger(total)) throw new Error("model API sent no usage");
+    const input = out?.usage?.prompt_tokens;
+    const total = out?.usage?.total_tokens;
+    const content = out?.choices?.[0]?.message?.content;
+    if (!Number.isSafeInteger(input) || input < 0 ||
+        !Number.isSafeInteger(total) || total < input ||
+        typeof content !== "string") {
+      // The provider may already have billed us. Treat malformed usage as unknown,
+      // so Firewall keeps the reservation for conservative recovery.
+      throw new Error("model API returned invalid content or token usage");
+    }
     return {
-      text: out.choices?.[0]?.message?.content ?? "",
+      text: content,
       inputTokens: input,
       outputTokens: total - input, // includes thinking tokens, which are billed too
     };
