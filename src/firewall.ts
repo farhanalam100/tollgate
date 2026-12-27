@@ -153,7 +153,8 @@ export class Firewall {
         const result = await this.provider.cancel(i.id);
         if (result.charged) await this.move(i.id, "sending", "settled", result.amount);
         else await this.move(i.id, "sending", "released");
-      } catch {
+      } catch (error) {
+        log("warn", "firewall.recovery_deferred", { intentId: i.id, errorType: errorType(error) });
         // Provider unreachable: stay held. Never free money we can't account for.
       }
     }
