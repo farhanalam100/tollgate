@@ -29,12 +29,16 @@ beforeEach(async () => {
 });
 after(async () => { server.close(); await db.end(); });
 
-test("versioned migrations preserve records, remove legacy caps and run once", async () => {
-  await migrate(db);
+test("versioned migrations are serialized, checksummed and preserve existing records", async () => {
+  await Promise.all([migrate(db), migrate(db)]);
+  const original = (await db.query("select checksum from tollgate_schema_migrations where version='001_initial_schema.sql'")).rows[0].checksum;
+  await db.query("update tollgate_schema_migrations set checksum='tampered' where version='001_initial_schema.sql'");
+  await assert.rejects(migrate(db), /was modified/);
+  await db.query("update tollgate_schema_migrations set checksum=$1 where version='001_initial_schema.sql'", [original]);
+
   await db.query("alter table agents add constraint legacy_total_budget_check check (held + spent <= budget)");
   await db.query("delete from tollgate_schema_migrations where version='002_allow_provider_overcharges.sql'");
-  await migrate(db);
-  await migrate(db);
+  await Promise.all([migrate(db), migrate(db)]);
   assert.equal((await db.query("select id from agents where id='a'")).rows[0].id, "a");
   assert.equal((await db.query("select count(*)::int as n from allowed where agent_id='a'")).rows[0].n, 1);
   assert.equal((await db.query("select count(*)::int as n from pg_constraint where conrelid='agents'::regclass and conname='legacy_total_budget_check'")).rows[0].n, 0);
