@@ -23,7 +23,9 @@ export function worstCase(messages: Message[], maxTokens: number): number {
   return bytes * PRICE.input + maxTokens * PRICE.output;
 }
 
-class BodyTooLarge extends Error {}\n\nasync function readJson(req: IncomingMessage): Promise<unknown> {
+class BodyTooLarge extends Error {}
+
+async function readJson(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
@@ -44,22 +46,43 @@ export function gateway(fw: Firewall, model: Model): Server {
     let modelMs = 0;
     try {
       if (req.method !== "POST" || req.url !== "/v1/chat/completions") return fail(404, "not found");
-      const key = req.headers.authorization?.replace(/^Bearer /, "") ?? "";
+
+      const authorization = req.headers.authorization ?? "";
+      const authMatch = /^Bearer ([^\\s]{1,512})$/i.exec(authorization);
+      if (!authMatch) return fail(401, "bad api key");
+
+      let body: unknown;
+      try { body = await readJson(req); }
+      catch (e) {
+        if (e instanceof BodyTooLarge) return fail(413, "request body too large");
+        return fail(400, "invalid request body");
+      }
+      if (!body || typeof body !== "object" || Array.isArray(body))
+        return fail(400, "request body must be a JSON object");
+
+      const input = body as Record<string, unknown>;
+      const messages = input.messages;
+      const maxTokens = input.max_tokens ?? 256;
+      if (typeof input.model !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/.test(input.model) ||
+          !Array.isArray(messages) || messages.length < 1 || messages.length > 100 ||
+          !messages.every((m) => m && typeof m === "object" && !Array.isArray(m) &&
+            ["system", "developer", "user", "assistant", "tool"].includes((m as any).role) &&
+            typeof (m as any).content === "string" && (m as any).content.length <= 64_000))
+        return fail(400, "model and 1–100 valid messages are required; each message must have a supported role and at most 64000 characters");
+      if (!Number.isInteger(maxTokens) || (maxTokens as number) < 1 || (maxTokens as number) > 4096)
+        return fail(400, "max_tokens must be from 1 to 4096");
+      if (input.stream === true) return fail(400, "streaming is not supported yet");
+
+      const key = authMatch[1];
       const agent = (await fw.db.query("select id from agents where key_hash=$1", [hashKey(key)])).rows[0];
       if (!agent) return fail(401, "bad api key");
 
-      let body: any;
-      try { body = await readJson(req); } catch { return fail(400, "invalid request body"); }
-      const messages: Message[] = body?.messages;
-      const maxTokens = body?.max_tokens ?? 256;
-      if (typeof body?.model !== "string" || !Array.isArray(messages) || !messages.length ||
-          !messages.every((m) => typeof m?.role === "string" && typeof m?.content === "string"))
-        return fail(400, "need model and messages with text content");
-      if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > 4096)
-        return fail(400, "max_tokens must be from 1 to 4096");
-      if (body.stream) return fail(400, "streaming is not supported yet");
+      const rawRequestKey = req.headers["idempotency-key"];
+      if (Array.isArray(rawRequestKey) || (rawRequestKey !== undefined &&
+          (rawRequestKey.length < 1 || rawRequestKey.length > 200 || !/^[\\x21-\\x7E]+$/.test(rawRequestKey))))
+        return fail(400, "idempotency-key must be 1–200 visible ASCII characters");
+      const requestKey = rawRequestKey ?? randomUUID();
 
-      const requestKey = String(req.headers["idempotency-key"] ?? randomUUID());
       let intent;
       try {
         intent = await fw.spend(
@@ -69,12 +92,12 @@ export function gateway(fw: Firewall, model: Model): Server {
             const out = await model(input.model as string, messages as Message[], maxTokens as number);
             modelMs = performance.now() - before;
             const cost = out.inputTokens * PRICE.input + out.outputTokens * PRICE.output;
-            const hold = worstCase(messages, maxTokens);
+            const hold = worstCase(messages as Message[], maxTokens as number);
             if (cost > hold) console.warn(`OVERRUN: ${id} cost ${cost} but only ${hold} was held`);
             return {
               cost,
               response: {
-                id, object: "chat.completion", model: body.model,
+                id, object: "chat.completion", model: input.model,
                 choices: [{ index: 0, message: { role: "assistant", content: out.text }, finish_reason: "stop" }],
                 usage: { prompt_tokens: out.inputTokens, completion_tokens: out.outputTokens,
                   total_tokens: out.inputTokens + out.outputTokens },
