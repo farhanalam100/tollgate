@@ -28,10 +28,12 @@ beforeEach(async () => {
 });
 after(async () => { server.close(); await db.end(); });
 
-test("runtime schema bootstrap preserves existing records", async () => {
+test("runtime schema bootstrap preserves records and removes the legacy aggregate cap", async () => {
+  await db.query("alter table agents add constraint legacy_total_budget_check check (held + spent <= budget)");
   await db.query(readFileSync(new URL("../src/schema.sql", import.meta.url), "utf8"));
   assert.equal((await db.query("select id from agents where id='a'")).rows[0].id, "a");
   assert.equal((await db.query("select count(*)::int as n from allowed where agent_id='a'")).rows[0].n, 1);
+  assert.equal((await db.query("select count(*)::int as n from pg_constraint where conrelid='agents'::regclass and conname='legacy_total_budget_check'")).rows[0].n, 0);
 });
 
 const body = { model: "fake-1", max_tokens: 100, messages: [{ role: "user", content: "hello there" }] };
