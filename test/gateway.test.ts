@@ -7,6 +7,7 @@ import { Firewall, Crash, Rejected } from "../src/firewall.ts";
 import { FakeProvider } from "../src/provider.ts";
 import { gateway, fakeModel, hashKey, type Model } from "../src/gateway.ts";
 import { dashboard } from "../src/dashboard.ts";
+import { migrate } from "../src/migrate.ts";
 
 const db = new pg.Pool({
   connectionString: process.env.DATABASE_URL ?? "postgres://toll:toll@localhost:5432/tollgate" });
@@ -28,12 +29,16 @@ beforeEach(async () => {
 });
 after(async () => { server.close(); await db.end(); });
 
-test("runtime schema bootstrap preserves records and removes the legacy aggregate cap", async () => {
+test("versioned migrations preserve records, remove legacy caps and run once", async () => {
+  await migrate(db);
   await db.query("alter table agents add constraint legacy_total_budget_check check (held + spent <= budget)");
-  await db.query(readFileSync(new URL("../src/schema.sql", import.meta.url), "utf8"));
+  await db.query("delete from tollgate_schema_migrations where version='002_allow_provider_overcharges.sql'");
+  await migrate(db);
+  await migrate(db);
   assert.equal((await db.query("select id from agents where id='a'")).rows[0].id, "a");
   assert.equal((await db.query("select count(*)::int as n from allowed where agent_id='a'")).rows[0].n, 1);
   assert.equal((await db.query("select count(*)::int as n from pg_constraint where conrelid='agents'::regclass and conname='legacy_total_budget_check'")).rows[0].n, 0);
+  assert.equal((await db.query("select count(*)::int as n from tollgate_schema_migrations")).rows[0].n, 2);
 });
 
 const body = { model: "fake-1", max_tokens: 100, messages: [{ role: "user", content: "hello there" }] };
