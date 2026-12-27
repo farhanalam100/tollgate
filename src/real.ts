@@ -1,12 +1,12 @@
 // Sends a few real requests through the gateway with a small budget.
 // Uses a non-destructive schema bootstrap; demo seed IDs must be unused.
-import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import pg from "pg";
 import { Firewall } from "./firewall.ts";
 import { FakeProvider } from "./provider.ts";
 import { gateway, hashKey } from "./gateway.ts";
 import { openAiModel } from "./model.ts";
+import { migrate } from "./migrate.ts";
 
 const apiKey = process.env.MODEL_API_KEY;
 if (!apiKey) throw new Error("Put MODEL_API_KEY=... in a file called .env");
@@ -15,9 +15,9 @@ const baseUrl = process.env.MODEL_BASE_URL ?? "https://generativelanguage.google
 
 const db = new pg.Pool({
   connectionString: process.env.DATABASE_URL ?? "postgres://toll:toll@localhost:5432/tollgate" });
-await db.query(readFileSync(new URL("./schema.sql", import.meta.url), "utf8"));
-await db.query("insert into agents (id, budget, max_per_minute, key_hash) values ('real',5000,5,$1)", [hashKey("demo-key")]);
-await db.query("insert into allowed values ('real',$1)", [model]);
+await migrate(db);
+await db.query("insert into agents (id, budget, max_per_minute, key_hash) values ('real',5000,5,$1) on conflict (id) do nothing", [hashKey("demo-key")]);
+await db.query("insert into allowed values ('real',$1) on conflict do nothing", [model]);
 
 const call = openAiModel({ apiKey, baseUrl, reasoningEffort: process.env.MODEL_REASONING ?? "low" });
 const server = gateway(new Firewall(db, new FakeProvider()), call);
