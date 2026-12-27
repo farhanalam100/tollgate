@@ -87,3 +87,17 @@ test("invalid JSON and unexpected provider statuses remain unknown outcomes", as
   await assert.rejects(unavailable("m", [{ role: "user", content: "hi" }], 10),
     (e) => !(e instanceof Rejected));
 });
+
+
+test("model request timeout aborts the fetch and remains an unknown outcome", async () => {
+  const model = openAiModel({
+    apiKey: "k",
+    baseUrl: "https://models.example/v1",
+    timeoutMs: 5,
+    fetcher: async (_input, init) => new Promise<Response>((_resolve, reject) => {
+      const signal = init?.signal as AbortSignal;
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    }),
+  });
+  await assert.rejects(model("m", [{ role: "user", content: "hi" }], 10));
+});
