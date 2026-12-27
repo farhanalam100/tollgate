@@ -42,3 +42,48 @@ test("a refusal is marked as free, a server error is not", async () => {
     await assert.rejects(ask(url), (e) => !(e instanceof Rejected));
   });
 });
+
+
+test("model adapter rejects insecure remote endpoints and malformed config", () => {
+  assert.throws(() => openAiModel({ apiKey: "k", baseUrl: "http://models.example/v1" }), /HTTPS/);
+  assert.throws(() => openAiModel({ apiKey: "k", baseUrl: "https://user:pass@models.example/v1" }), /credentials/);
+  assert.throws(() => openAiModel({ apiKey: "bad\\nkey", baseUrl: "https://models.example/v1" }), /API key/);
+  assert.throws(() => openAiModel({ apiKey: "k", baseUrl: "https://models.example/v1", timeoutMs: 0 }), /timeout/);
+});
+
+test("model adapter sends bounded requests and includes configured reasoning effort", async () => {
+  let request: RequestInit | undefined;
+  let target = "";
+  const model = openAiModel({
+    apiKey: "secret",
+    baseUrl: "https://models.example/v1/",
+    reasoningEffort: "low",
+    timeoutMs: 1234,
+    fetcher: async (input, init) => {
+      target = String(input);
+      request = init;
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: "ok" } }],
+        usage: { prompt_tokens: 2, total_tokens: 5 },
+      }), { status: 200 });
+    },
+  });
+  assert.deepEqual(await model("model-x", [{ role: "user", content: "hello" }], 20),
+    { text: "ok", inputTokens: 2, outputTokens: 3 });
+  assert.equal(target, "https://models.example/v1/chat/completions");
+  assert.equal((request?.headers as Record<string, string>).authorization, "Bearer secret");
+  assert.ok(request?.signal instanceof AbortSignal);
+  const sent = JSON.parse(String(request?.body));
+  assert.equal(sent.reasoning_effort, "low");
+  assert.equal(sent.max_tokens, 20);
+});
+
+test("invalid JSON and unexpected provider statuses remain unknown outcomes", async () => {
+  const invalidJson = openAiModel({ apiKey: "k", baseUrl: "https://models.example/v1",
+    fetcher: async () => new Response("not json", { status: 200 }) });
+  await assert.rejects(invalidJson("m", [{ role: "user", content: "hi" }], 10), /invalid JSON/);
+  const unavailable = openAiModel({ apiKey: "k", baseUrl: "https://models.example/v1",
+    fetcher: async () => new Response("unavailable", { status: 503 }) });
+  await assert.rejects(unavailable("m", [{ role: "user", content: "hi" }], 10),
+    (e) => !(e instanceof Rejected));
+});
