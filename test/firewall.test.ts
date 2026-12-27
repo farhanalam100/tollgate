@@ -130,6 +130,7 @@ test("random crashes, faults, retries and recovery running at the same time", as
 
 test("a late model response cannot overwrite conservative recovery settlement", async () => {
   await agent(1000);
+  await db.query("insert into allowed values ('a','model')");
   const fw = new Firewall(db, new FakeProvider());
   let entered!: () => void;
   let finish!: (value: { cost: number; response: unknown }) => void;
