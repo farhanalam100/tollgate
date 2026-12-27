@@ -23,12 +23,12 @@ export function worstCase(messages: Message[], maxTokens: number): number {
   return bytes * PRICE.input + maxTokens * PRICE.output;
 }
 
-async function readJson(req: IncomingMessage): Promise<any> {
+class BodyTooLarge extends Error {}\n\nasync function readJson(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 1_000_000) throw new Error("body too large");
+    if (size > 1_000_000) throw new BodyTooLarge();
     chunks.push(chunk);
   }
   return JSON.parse(Buffer.concat(chunks).toString());
@@ -63,10 +63,10 @@ export function gateway(fw: Firewall, model: Model): Server {
       let intent;
       try {
         intent = await fw.spend(
-          { agent: agent.id, key: requestKey, recipient: body.model, amount: worstCase(messages, maxTokens), kind: "model" },
+          { agent: agent.id, key: requestKey, recipient: input.model, amount: worstCase(messages as Message[], maxTokens as number), kind: "model" },
           async (id) => {
             const before = performance.now();
-            const out = await model(body.model, messages, maxTokens);
+            const out = await model(input.model as string, messages as Message[], maxTokens as number);
             modelMs = performance.now() - before;
             const cost = out.inputTokens * PRICE.input + out.outputTokens * PRICE.output;
             const hold = worstCase(messages, maxTokens);
