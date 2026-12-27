@@ -37,6 +37,21 @@ test("500 simultaneous requests never exceed the budget", async () => {
   await audit(p);
 });
 
+test("provider overcharges are recorded exactly instead of being silently capped", async () => {
+  await agent(10);
+  const p = new FakeProvider();
+  p.price = (reserved) => reserved + 25;
+  const fw = new Firewall(db, p);
+  const out = await fw.spend(req("overcharge", 10));
+  const a = (await db.query("select held, spent, budget from agents")).rows[0];
+  assert.equal(out.state, "settled");
+  assert.equal(out.actual, 35);
+  assert.equal(a.held, 0);
+  assert.equal(a.spent, 35);
+  assert.equal(a.budget, 10);
+  assert.equal((await fw.spend(req("next", 1))).reason, "over budget");
+});
+
 test("50 retries of one request pay once", async () => {
   await agent(1000);
   const p = new FakeProvider(), fw = new Firewall(db, p);
@@ -119,5 +134,5 @@ test("rate limit resets after a minute", async () => {
   await fw.spend(req("1"));
   assert.equal((await fw.spend(req("2"))).reason, "rate limit");
   await db.query("update agents set window_start = window_start - interval '61 seconds'");
-  assert.equal((await fw.spend(req("3"))).state, "settled");
+  assert.equal((await fw.spend(req("3")).state, "settled");
 });
