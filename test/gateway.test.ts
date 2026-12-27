@@ -252,14 +252,20 @@ test("with a password set, you must log in, guesses are limited, and log out wor
 
 
 test("graceful shutdown waits for active requests", async () => {
+  let accept!: () => void;
+  let finish!: () => void;
+  const accepted = new Promise<void>((resolve) => { accept = resolve; });
+  const pending = new Promise<void>((resolve) => { finish = resolve; });
   const ui = createServer(async (_req, res) => {
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    accept();
+    await pending;
     res.end("finished");
   });
   await new Promise<void>((ok) => ui.listen(0, "127.0.0.1", ok));
   const request = fetch(`http://127.0.0.1:${(ui.address() as AddressInfo).port}`);
-  await new Promise((resolve) => setTimeout(resolve, 5));
+  await accepted;
   const closing = closeServer(ui, 1000);
+  finish();
   assert.equal(await (await request).text(), "finished");
   await closing;
   assert.equal(ui.listening, false);
