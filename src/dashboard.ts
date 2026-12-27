@@ -90,7 +90,7 @@ export function dashboard(db: pg.Pool, { demo = false, password = "" } = {}): Se
       "# TYPE tollgate_intents_total gauge",
       ...states.map((x) => `tollgate_intents_total{state="${label(x.state)}"} ${x.count}`),
     ];
-    return lines.join("\\n") + "\\n";
+    return lines.join("\n") + "\n";
   }
 
   const showLogin = (res: ServerResponse, status: number, error = "") =>
