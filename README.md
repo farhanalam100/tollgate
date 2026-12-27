@@ -1,8 +1,14 @@
 # Tollgate
 
-**Live demo:** https://tollgate-1-3ndw.onrender.com (password on request; it takes about a minute to wake up)
+[![CI](https://github.com/farhanalam100/tollgate/actions/workflows/ci.yml/badge.svg)](https://github.com/farhanalam100/tollgate/actions/workflows/ci.yml) [![License: ISC](https://img.shields.io/badge/License-ISC-blue.svg)](LICENSE)
 
-[![CI](https://github.com/farhanalam100/tollgate/actions/workflows/ci.yml/badge.svg)](https://github.com/farhanalam100/tollgate/actions/workflows/ci.yml) [![License: ISC](https://img.shields.io/badge/License-ISC-blue.svg)](https://github.com/farhanalam100/tollgate/blob/main/LICENSE)
+**A spending firewall for AI agents:** hard budgets that hold under concurrency, safe retries, and recovery after crashes. Built with TypeScript and PostgreSQL.
+
+[**Live demo**](https://tollgate-1-3ndw.onrender.com) (password on request; it takes about a minute to wake up)
+
+![The Tollgate dashboard: one agent blocked for going over budget while another keeps spending](docs/dashboard.png)
+
+## Overview
 
 Tollgate is a spending firewall for AI agents. It sits in front of a model API and checks an agent's budget before letting a request through.
 
@@ -156,9 +162,18 @@ npm run live
 - Readiness: `GET /healthz`
 - Metrics: `GET /metrics`
 
-The dashboard shows agent balances, held funds, recent requests, blocked attempts, and request rate. It can stop or resume demo agents. If a dashboard password is configured, the dashboard and metrics endpoint require login. Without one, the dashboard only accepts localhost Host headers.
+The dashboard shows agent balances, held funds, recent requests, blocked attempts, and request rate. It can stop or resume demo agents. If a dashboard password is configured, the dashboard and metrics endpoint require login. Login allows 10 wrong passwords a minute and sessions last 12 hours. Without a password, the dashboard only accepts localhost Host headers.
 
 The hosted dashboard mode is for demos: it resets demo balances and prunes old history. Do not use it as a production operator console.
+
+## Deploying the demo
+
+The `Dockerfile` runs the same process as `npm run live`. Give it two environment variables:
+
+- `DATABASE_URL`: a Postgres database used only by this demo.
+- `DASHBOARD_PASSWORD`: at least 12 characters. The app refuses to start hosted without it.
+
+When the host sets `PORT`, only the dashboard is public; the gateway stays on localhost. The demo uses the fake model, so visitors cannot spend API credits.
 
 ## Database and tests
 
@@ -176,7 +191,7 @@ npm run load
 
 **Use a disposable database for tests.** The regular and crash test commands reset test tables, and the load test also resets its test data. Don't point them at a database with real usage data.
 
-The crash test stops a gateway process while requests are in flight, restarts it, and runs recovery. The database test restarts a temporary Postgres instance; it does not simulate disk loss or a physical power failure.
+The crash test stops a gateway process while requests are in flight, restarts it, and runs recovery. The database test crashes and restarts a temporary Postgres instance while requests are in flight; it does not simulate disk loss or a physical power failure.
 
 ## Known limitations
 
@@ -189,7 +204,7 @@ The crash test stops a gateway process while requests are in flight, restarts it
 
 ## Local load-test snapshot
 
-These numbers were recorded on an Apple M5 with Node 26 and PostgreSQL 16. Each run lasted 10 seconds, with the fake model and load generator on the same machine. They're useful as a rough local comparison, not a performance guarantee.
+These numbers were recorded on 27 December 2026 on an Apple M5 with Node 26 and PostgreSQL 16. Each run lasted 10 seconds, with the fake model and load generator on the same machine. They're useful as a rough local comparison, not a performance guarantee.
 
 | Setup | Requests/s | p50 | p99 |
 |---|---:|---:|---:|
