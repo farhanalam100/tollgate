@@ -5,6 +5,8 @@ create table agents (
   held bigint not null default 0 check (held >= 0),
   spent bigint not null default 0 check (spent >= 0),
   max_per_minute int not null,
+    window_start timestamptz not null default clock_timestamp(),
+  window_count int not null default 0,
   key_hash text unique,
   stopped boolean not null default false,
   check (held + spent <= budget)          -- last line of defence

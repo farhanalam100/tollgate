@@ -67,6 +67,7 @@ server dying, not the database or the provider.
 - The model is a fake in the demos. No streaming or payment endpoint yet.
 - The dashboard has no login and listens only on this computer. Its reset button
   exists only in `npm run live` and deletes history, so it is for demos only.
+- The rate limit uses fixed one-minute windows, so up to twice the limit can pass around a window boundary.
 - A rejected model call (400, 401, 403, 404, 429) is released at once. After a 5xx or timeout the provider may still have billed, so the hold stays until recovery charges it.
 - `recover()` must be called with a stale time longer than a normal charge.
 
@@ -77,9 +78,12 @@ Fake model; the load generator ran on the same machine.
 
 | Case | Requests/s | p50 | p99 |
 |---|---|---|---|
-| 1 agent, 1 at a time | 352 | 3 ms | 4.5 ms |
-| 50 agents, 50 at once | 2,128 | 23 ms | 33 ms |
-| 1 agent, 50 at once | 521 | 87 ms | 240 ms |
+| 1 agent, 1 at a time | 458 | 2 ms | 5 ms |
+| 50 agents, 50 at once | 2,198 | 22 ms | 33 ms |
+| 1 agent, 50 at once | 1,072 | 43 ms | 98 ms |
 
 No budget was exceeded in any run. One busy agent is slower because its requests
 wait for the same row lock, which is what keeps the budget exact.
+
+Replacing a per-request count of recent spends with a counter on the agent row
+took one busy agent from 521 to about 1,070 requests/s.

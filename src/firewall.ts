@@ -41,7 +41,8 @@ export class Firewall {
     if (!Number.isSafeInteger(r.amount) || r.amount <= 0) throw new Error("amount must be a positive integer");
     return this.tx(async (c) => {
       // The row lock makes all decisions for one agent happen one at a time.
-      const agent = (await c.query("select * from agents where id=$1 for update", [r.agent])).rows[0];
+            const agent = (await c.query(`select *, window_start < clock_timestamp() - interval '1 minute' as window_over
+         from agents where id=$1 for update`, [r.agent])).rows[0];
       if (!agent) throw new Error("unknown agent");
       const old: Intent | undefined = (await c.query(
         "select * from intents where agent_id=$1 and request_key=$2", [r.agent, r.key])).rows[0];
@@ -51,9 +52,7 @@ export class Firewall {
         return { intent: old, fresh: false };
       }
       const allowed = await c.query("select 1 from allowed where agent_id=$1 and recipient=$2", [r.agent, r.recipient]);
-      const recent = (await c.query(
-        `select count(*)::int as n from intents where agent_id=$1 and state <> 'denied'
-         and created_at > clock_timestamp() - interval '1 minute'`, [r.agent])).rows[0].n;
+      const recent = agent.window_over ? 0 : agent.window_count;
       const reason =
         agent.stopped ? "agent stopped" :
         !allowed.rowCount ? "recipient not allowed" :
@@ -63,7 +62,10 @@ export class Firewall {
         `insert into intents (id, agent_id, request_key, recipient, amount, state, reason, kind)
          values ($1,$2,$3,$4,$5,$6,$7,$8) returning *`,
         [randomUUID(), r.agent, r.key, r.recipient, r.amount, reason ? "denied" : "held", reason, r.kind ?? "payment"])).rows[0];
-      if (!reason) await c.query("update agents set held = held + $2 where id=$1", [r.agent, r.amount]);
+            if (!reason) await c.query(
+        `update agents set held = held + $2, window_count = $3,
+           window_start = case when $4 then clock_timestamp() else window_start end
+         where id=$1`, [r.agent, r.amount, recent + 1, agent.window_over]);
       await c.query("insert into events (intent_id, state) values ($1,$2)", [intent.id, intent.state]);
       return { intent, fresh: true };
     });

@@ -112,3 +112,12 @@ test("random crashes, faults, retries and recovery running at the same time", as
     await audit(p);
   }
 });
+
+test("rate limit resets after a minute", async () => {
+  await agent(1000, 1);
+  const fw = new Firewall(db, new FakeProvider());
+  await fw.spend(req("1"));
+  assert.equal((await fw.spend(req("2"))).reason, "rate limit");
+  await db.query("update agents set window_start = window_start - interval '61 seconds'");
+  assert.equal((await fw.spend(req("3"))).state, "settled");
+});
