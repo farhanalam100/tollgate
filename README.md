@@ -15,6 +15,21 @@ A `sending` one may have been paid, so the provider is told to cancel the key: i
 either blocks the charge for good or says it already happened. If the provider
 cannot be reached, the money stays held.
 
+```mermaid
+sequenceDiagram
+    participant A as Agent
+    participant T as Tollgate
+    participant D as Postgres
+    participant P as Provider
+    A->>T: spend request
+    T->>D: check rules and hold money
+    T->>D: mark as sending
+    T->>P: call
+    P-->>T: result and cost
+    T->>D: settle actual cost, free the rest
+    T-->>A: response
+```
+
 ## Model gateway
 
 `POST /v1/chat/completions` takes an OpenAI-style request with an agent's key.
@@ -52,7 +67,7 @@ server dying, not the database or the provider.
 - The model is a fake in the demos. No streaming or payment endpoint yet.
 - The dashboard has no login and listens only on this computer. Its reset button
   exists only in `npm run live` and deletes history, so it is for demos only.
-- A model call that returns an error stays held until recovery charges it.
+- A rejected model call (400, 401, 403, 404, 429) is released at once. After a 5xx or timeout the provider may still have billed, so the hold stays until recovery charges it.
 - `recover()` must be called with a stale time longer than a normal charge.
 
 ## Load test
