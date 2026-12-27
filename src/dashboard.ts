@@ -69,6 +69,30 @@ export function dashboard(db: pg.Pool, { demo = false, password = "" } = {}): Se
     }
   }
 
+  async function prometheus(): Promise<string> {
+    const agents = (await db.query("select id, budget, held, spent, stopped from agents order by id")).rows;
+    const states = (await db.query("select state, count(*)::bigint as count from intents group by state")).rows;
+    const label = (value: string) => value.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("\n", "\\n");
+    const lines = [
+      "# HELP tollgate_agent_budget_configured Configured agent budget in credits.",
+      "# TYPE tollgate_agent_budget_configured gauge",
+      ...agents.map((a) => `tollgate_agent_budget_configured{agent="${label(a.id)}"} ${a.budget}`),
+      "# HELP tollgate_agent_held Credits reserved by in-flight requests.",
+      "# TYPE tollgate_agent_held gauge",
+      ...agents.map((a) => `tollgate_agent_held{agent="${label(a.id)}"} ${a.held}`),
+      "# HELP tollgate_agent_spent Credits charged to each agent.",
+      "# TYPE tollgate_agent_spent gauge",
+      ...agents.map((a) => `tollgate_agent_spent{agent="${label(a.id)}"} ${a.spent}`),
+      "# HELP tollgate_agent_stopped Whether an agent is stopped (1) or running (0).",
+      "# TYPE tollgate_agent_stopped gauge",
+      ...agents.map((a) => `tollgate_agent_stopped{agent="${label(a.id)}"} ${a.stopped ? 1 : 0}`),
+      "# HELP tollgate_intents_total Number of intents by current state.",
+      "# TYPE tollgate_intents_total gauge",
+      ...states.map((x) => `tollgate_intents_total{state="${label(x.state)}"} ${x.count}`),
+    ];
+    return lines.join("\\n") + "\\n";
+  }
+
   const showLogin = (res: ServerResponse, status: number, error = "") =>
     res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" })
       .end(loginPage.replace("{{error}}", error));
@@ -99,6 +123,10 @@ export function dashboard(db: pg.Pool, { demo = false, password = "" } = {}): Se
     try {
       // With no password, this stops another website from reaching us through a renamed address.
       if (!password && !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host ?? "")) return json(403, {});
+      if (req.method === "GET" && req.url === "/healthz") {
+        try { await db.query("select 1"); return json(200, { status: "ok" }); }
+        catch { return json(503, { status: "unavailable" }); }
+      }
       if (password && !req.url?.endsWith(".woff2")) {
         if (req.method === "POST" && req.url === "/login") return await login(req, res);
         if (!loggedIn(req.headers.cookie)) return req.url === "/" ? showLogin(res, 401) : json(401, {});
@@ -106,6 +134,11 @@ export function dashboard(db: pg.Pool, { demo = false, password = "" } = {}): Se
           sessions.delete(token(req.headers.cookie));
           return json(200, {});
         }
+      }
+      if (req.method === "GET" && req.url === "/metrics") {
+        res.writeHead(200, { "content-type": "text/plain; version=0.0.4; charset=utf-8",
+          "cache-control": "no-store", "x-content-type-options": "nosniff" });
+        return res.end(await prometheus());
       }
       const asset = assets[req.url ?? ""];
       if (req.method === "GET" && asset) return res.writeHead(200, { "content-type": asset[0] }).end(asset[1]);
