@@ -20,6 +20,22 @@ test("thinking tokens are billed as output", () => withApi(200,
   { choices: [{ message: { content: "hello" } }], usage: { prompt_tokens: 5, completion_tokens: 2, total_tokens: 40 } },
   async (url) => assert.deepEqual(await ask(url), { text: "hello", inputTokens: 5, outputTokens: 35 })));
 
+test("rejects malformed or unsafe usage without returning a billable result", async () => {
+  const invalid = [
+    { prompt_tokens: -1, total_tokens: 10 },
+    { prompt_tokens: 10, total_tokens: 9 },
+    { prompt_tokens: Number.MAX_SAFE_INTEGER + 1, total_tokens: Number.MAX_SAFE_INTEGER + 2 },
+    { prompt_tokens: 1, total_tokens: Number.MAX_SAFE_INTEGER + 1 },
+    { prompt_tokens: 1.5, total_tokens: 2 },
+  ];
+  for (const usage of invalid) {
+    await withApi(200, { choices: [{ message: { content: "hello" } }], usage },
+      async (url) => assert.rejects(ask(url), /invalid content or token usage/));
+  }
+  await withApi(200, { choices: [{ message: { content: null } }], usage: { prompt_tokens: 1, total_tokens: 2 } },
+    async (url) => assert.rejects(ask(url), /invalid content or token usage/));
+});
+
 test("a refusal is marked as free, a server error is not", async () => {
   await withApi(429, {}, async (url) => { await assert.rejects(ask(url), Rejected); });
   await withApi(500, {}, async (url) => {
