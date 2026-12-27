@@ -5,11 +5,11 @@ create table agents (
   held bigint not null default 0 check (held >= 0),
   spent bigint not null default 0 check (spent >= 0),
   max_per_minute int not null,
-    window_start timestamptz not null default clock_timestamp(),
+  window_start timestamptz not null default clock_timestamp(),
   window_count int not null default 0,
   key_hash text unique,
-  stopped boolean not null default false,
-  check (held + spent <= budget)          -- last line of defence
+  stopped boolean not null default false
+  -- Do not constrain held + spent to budget: provider overcharges must remain visible.
 );
 create table allowed (agent_id text references agents, recipient text, primary key (agent_id, recipient));
 create table intents (
@@ -20,7 +20,7 @@ create table intents (
   amount bigint not null check (amount > 0),
   state text not null check (state in ('held','sending','settled','released','denied')),
   reason text,
-  actual bigint,
+  actual bigint check (actual is null or actual >= 0),
   kind text not null default 'payment' check (kind in ('payment','model')),
   response jsonb,
   overhead_ms double precision, -- gateway time, not counting the model
