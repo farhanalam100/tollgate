@@ -20,7 +20,12 @@ await migrate(db);
 await db.query("insert into agents (id, budget, max_per_minute, key_hash) values ('real',5000,5,$1) on conflict (id) do nothing", [hashKey("demo-key")]);
 await db.query("insert into allowed values ('real',$1) on conflict do nothing", [model]);
 
-const call = openAiModel({ apiKey, baseUrl, reasoningEffort: process.env.MODEL_REASONING ?? "low" });
+const call = openAiModel({
+  apiKey,
+  baseUrl,
+  reasoningEffort: process.env.MODEL_REASONING ?? "low",
+  timeoutMs: Number(process.env.MODEL_TIMEOUT_MS ?? 25_000),
+});
 const server = gateway(new Firewall(db, new FakeProvider()), call);
 await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
 const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/chat/completions`;
