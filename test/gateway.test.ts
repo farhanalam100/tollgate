@@ -95,6 +95,47 @@ test("a retry gets the same answer without a second call", async () => {
   assert.equal(calls, 1);
 });
 
+
+test("concurrent retries share one in-flight model request", async () => {
+  let calls = 0;
+  let enter!: () => void;
+  let finish!: (value: { text: string; inputTokens: number; outputTokens: number }) => void;
+  const started = new Promise<void>((resolve) => { enter = resolve; });
+  const pending = new Promise<{ text: string; inputTokens: number; outputTokens: number }>((resolve) => { finish = resolve; });
+  const slow = gateway(new Firewall(db, new FakeProvider()), async () => {
+    calls++;
+    enter();
+    return pending;
+  });
+  await new Promise<void>((ok) => slow.listen(0, "127.0.0.1", ok));
+  const base = `http://127.0.0.1:${(slow.address() as AddressInfo).port}/v1/chat/completions`;
+  const send = () => fetch(base, {
+    method: "POST",
+    headers: { authorization: "Bearer k", "idempotency-key": "same-in-flight" },
+    body: JSON.stringify(body),
+  });
+  try {
+    const first = send();
+    await started;
+    const concurrent = await send();
+    assert.equal(concurrent.status, 409);
+    assert.equal(calls, 1);
+
+    finish({ text: "one answer", inputTokens: 5, outputTokens: 3 });
+    const firstResponse = await first;
+    assert.equal(firstResponse.status, 200);
+    const firstBody = await firstResponse.json();
+
+    const retry = await send();
+    assert.equal(retry.status, 200);
+    assert.deepEqual(await retry.json(), firstBody);
+    assert.equal(calls, 1);
+    assert.deepEqual(await agent(), { held: 0, spent: 14 });
+  } finally {
+    slow.close();
+  }
+});
+
 test("a crashed model call is charged the full hold", async () => {
   const fw = new Firewall(db, new FakeProvider(), (p) => { if (p === "after_provider") throw new Crash(); });
   await assert.rejects(fw.spend({ agent: "a", key: "c", recipient: "fake-1", amount: 500, kind: "model" },
