@@ -7,6 +7,7 @@ import { FakeProvider } from "./provider.ts";
 import { gateway, hashKey } from "./gateway.ts";
 import { openAiModel } from "./model.ts";
 import { migrate } from "./migrate.ts";
+import { closeServer } from "./shutdown.ts";
 
 const apiKey = process.env.MODEL_API_KEY;
 if (!apiKey) throw new Error("Put MODEL_API_KEY=... in a file called .env");
@@ -38,5 +39,5 @@ for (let n = 1; n <= 3; n++) {
   console.log(`  spent ${spent} of 5000 credits, ${held} held`);
   if (!res.ok) break;
 }
-server.close();
+await closeServer(server);
 await db.end();
