@@ -74,7 +74,7 @@ The model adapter supports OpenAI-compatible chat-completion APIs. Gemini's
 OpenAI-compatible endpoint is the default; another compatible provider can be
 selected with `MODEL_BASE_URL` and `MODEL_NAME`.
 
-Create a local `.env` file (it is ignored by Git):
+Copy `.env.example` to `.env` and fill in your provider credentials (the real `.env` file is ignored by Git):
 
 ```dotenv
 DATABASE_URL=postgres://user:password@localhost:5432/tollgate
