@@ -42,12 +42,26 @@ export class Firewall {
 
   /** Check the rules and reserve the money, in one transaction. */
   async authorize(r: Request): Promise<{ intent: Intent; fresh: boolean }> {
-    if (!Number.isSafeInteger(r.amount) || r.amount <= 0) throw new Error("amount must be a positive integer");
+    if (!r || typeof r !== "object") throw new Error("request is required");
+    if (typeof r.agent !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(r.agent))
+      throw new Error("agent id is invalid");
+    if (typeof r.key !== "string" || r.key.length < 1 || r.key.length > 200 || !/^[\\x21-\\x7E]+$/.test(r.key))
+      throw new Error("request key must be 1–200 visible ASCII characters");
+    if (typeof r.recipient !== "string" || r.recipient.length < 1 || r.recipient.length > 256 ||
+        /[\\x00-\\x1F\\x7F]/.test(r.recipient))
+      throw new Error("recipient is invalid");
+    if (r.kind !== undefined && r.kind !== "payment" && r.kind !== "model")
+      throw new Error("request kind is invalid");
+    if (!Number.isSafeInteger(r.amount) || r.amount <= 0) throw new Error("amount must be a positive safe integer");
     return this.tx(async (c) => {
       // The row lock makes all decisions for one agent happen one at a time.
       const agent = (await c.query(`select *, window_start < clock_timestamp() - interval '1 minute' as window_over
          from agents where id=$1 for update`, [r.agent])).rows[0];
       if (!agent) throw new Error("unknown agent");
+      if (![agent.budget, agent.held, agent.spent].every(Number.isSafeInteger) ||
+          !Number.isSafeInteger(agent.held + agent.spent) ||
+          !Number.isSafeInteger(agent.held + agent.spent + r.amount))
+        throw new Error("agent ledger exceeds safe integer accounting limits");
       const old: Intent | undefined = (await c.query(
         "select * from intents where agent_id=$1 and request_key=$2", [r.agent, r.key])).rows[0];
       if (old) {
