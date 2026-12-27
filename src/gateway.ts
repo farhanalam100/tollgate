@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { createHash, randomUUID } from "node:crypto";
 import type { Firewall } from "./firewall.ts";
+import { errorType, log } from "./log.ts";
 
 export const hashKey = (key: string) => createHash("sha256").update(key).digest("hex");
 export const PRICE = { input: 1, output: 3 }; // units per token
@@ -97,7 +98,7 @@ export function gateway(fw: Firewall, model: Model): Server {
             modelMs = performance.now() - before;
             const cost = out.inputTokens * PRICE.input + out.outputTokens * PRICE.output;
             const hold = worstCase(messages as Message[], maxTokens as number);
-            if (cost > hold) console.warn(`OVERRUN: ${id} cost ${cost} but only ${hold} was held`);
+            if (cost > hold) log("error", "gateway.provider_overcharge", { intentId: id, actual: cost, reserved: hold });
             return {
               cost,
               response: {
@@ -125,7 +126,7 @@ export function gateway(fw: Firewall, model: Model): Server {
       if (intent.state === "released") return fail(502, "the model provider refused the request; nothing was charged");
       return fail(409, `no response available, request is ${intent.state}`);
     } catch (e) {
-      console.error(e);
+      log("error", "gateway.request_failed", { errorType: errorType(e) });
       if (!res.headersSent) fail(500, "internal error");
     }
   });
