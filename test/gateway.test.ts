@@ -7,6 +7,7 @@ import { Firewall, Crash, Rejected } from "../src/firewall.ts";
 import { FakeProvider } from "../src/provider.ts";
 import { gateway, fakeModel, hashKey, type Model } from "../src/gateway.ts";
 import { dashboard } from "../src/dashboard.ts";
+import { closeServer } from "../src/shutdown.ts";
 import { migrate } from "../src/migrate.ts";
 
 const db = new pg.Pool({
@@ -246,4 +247,29 @@ test("with a password set, you must log in, guesses are limited, and log out wor
   } finally {
     ui.close();
   }
+});
+
+
+test("graceful shutdown waits for active requests", async () => {
+  const ui = createServer(async (_req, res) => {
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    res.end("finished");
+  });
+  await new Promise<void>((ok) => ui.listen(0, "127.0.0.1", ok));
+  const request = fetch(`http://127.0.0.1:${(ui.address() as AddressInfo).port}`);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  const closing = closeServer(ui, 1000);
+  assert.equal(await (await request).text(), "finished");
+  await closing;
+  assert.equal(ui.listening, false);
+});
+
+test("graceful shutdown destroys connections after its deadline", async () => {
+  const ui = createServer(() => {});
+  await new Promise<void>((ok) => ui.listen(0, "127.0.0.1", ok));
+  const request = fetch(`http://127.0.0.1:${(ui.address() as AddressInfo).port}`).catch(() => undefined);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  await closeServer(ui, 20);
+  await request;
+  assert.equal(ui.listening, false);
 });
