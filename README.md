@@ -23,7 +23,7 @@ retries, provider timeouts, and crashes between authorization and settlement.
   reservation after the recovery threshold.
 - **Postgres durability:** versioned, checksummed migrations and transactional
   ledger updates.
-- **Operations visibility:** live dashboard, readiness check, and Prometheus metrics.
+- **Operations visibility:** live dashboard, readiness check, Prometheus metrics, and structured JSON error events.
 - **Bounded shutdown:** the live demo stops accepting traffic, waits for active
   requests, then closes remaining connections after a deadline.
 
