@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { readFileSync } from "node:fs";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type pg from "pg";
+import { errorType, log } from "./log.ts";
 
 const file = (name: string) => readFileSync(new URL(name, import.meta.url));
 const assets: Record<string, [string, Buffer]> = {
@@ -163,7 +164,7 @@ export function dashboard(db: pg.Pool, { demo = false, password = "" } = {}): Se
       const out = await db.query("update agents set stopped=$2 where id=$1", [action[1], action[2] === "stop"]);
       return json(out.rowCount ? 200 : 404, {});
     } catch (e) {
-      console.error(e);
+      log("error", "dashboard.request_failed", { errorType: errorType(e) });
       if (!res.headersSent) json(500, {});
     }
   });
