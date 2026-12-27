@@ -29,7 +29,7 @@ begin
   loop
     execute format('alter table agents drop constraint %I', legacy.conname);
   end loop;
-end
+end;
 $migration$;
 
 create table if not exists allowed (
