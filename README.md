@@ -90,9 +90,10 @@ does not cover losing the disk or a power cut.
   spending when its recorded spend leaves no budget.
 - `npm run real` calls a real model. The demos use a fake one.
 - The model is a fake in the demos. No streaming or payment endpoint yet.
-- The dashboard listens only on this computer. Set `DASHBOARD_PASSWORD` (12+ characters)
-  to require a login; it needs HTTPS if exposed. Its reset button exists only in
-  `npm run live` and deletes history, so it is for demos only.
+- The dashboard binds to localhost by default. Setting `PORT` exposes the demo dashboard
+  publicly; require `DASHBOARD_PASSWORD` (12+ characters) and put it behind HTTPS.
+  Hosted `npm run live` periodically resets its demo agents and prunes old history;
+  it is not a production billing deployment. Its reset button also deletes history.
 - The rate limit uses fixed one-minute windows, so up to twice the limit can pass
   around a window boundary.
 - A rejected model call (400, 401, 403, 404, 429) is released at once. After a 5xx
