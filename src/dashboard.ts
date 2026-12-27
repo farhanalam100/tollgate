@@ -110,9 +110,12 @@ export function dashboard(db: pg.Pool, { demo = false, password = "" } = {}): Se
       failures.push(Date.now());
       return showLogin(res, 401, "Wrong password.");
     }
+    const now = Date.now();
+    for (const [session, expiry] of sessions) if (expiry <= now) sessions.delete(session);
     const id = randomBytes(32).toString("hex");
     sessions.set(id, Date.now() + HOURS_12 * 1000);
-    const secure = req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
+    const secure = ((req.socket as typeof req.socket & { encrypted?: boolean }).encrypted ||
+      req.headers["x-forwarded-proto"] === "https") ? "; Secure" : "";
     res.writeHead(303, { location: "/",
       "set-cookie": `tg_session=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${HOURS_12}${secure}` }).end();
   }
