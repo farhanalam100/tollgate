@@ -1,6 +1,7 @@
 import pg from "pg";
 import { randomUUID } from "node:crypto";
 import type { Provider } from "./provider.ts";
+import { errorType, log } from "./log.ts";
 
 pg.types.setTypeParser(20, Number); // bigint -> number; amounts are small integers (paise)
 
@@ -20,7 +21,7 @@ export class Firewall {
   constructor(db: pg.Pool, provider: Provider, crash: (p: CrashPoint) => void = () => {}) {
     this.db = db; this.provider = provider; this.crash = crash;
     // Without these, a database restart is an unhandled 'error' event and ends the process.
-    db.on("error", (e) => console.error("database connection lost:", e.message));
+    db.on("error", (e) => log("error", "database.connection_error", { errorType: errorType(e) }));
     db.on("connect", (c) => c.on("error", () => {})); // the query using it reports the failure
   }
 
@@ -129,7 +130,7 @@ export class Firewall {
       await this.move(intent.id, "sending", "settled", done.cost, done.response ?? null);
     } catch (e) {
       if (e instanceof Crash) throw e;
-      console.error(e instanceof Error ? e.message : e);
+      log("warn", "firewall.provider_outcome_unknown", { intentId: intent.id, errorType: errorType(e) });
       // A clear refusal costs nothing, so give the money back.
       if (e instanceof Rejected) await this.move(intent.id, "sending", "released");
       // Timeout or error: we don't know what happened. Keep the hold for recover().
