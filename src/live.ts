@@ -49,10 +49,13 @@ const hostedCleanupTimer = hosted ? setInterval(async () => {
   } catch (e) {
     console.error(e);
   }
-}, 90_000);
+}, 90_000) : undefined;
 
 for (const a of agents) {
+  let timer: ReturnType<typeof setTimeout>;
   const call = async () => {
+    agentTimers.delete(timer);
+    if (stopping) return;
     try {
       const res = await fetch("http://127.0.0.1:8787/v1/chat/completions", {
         method: "POST",
@@ -61,19 +64,22 @@ for (const a of agents) {
       });
       await res.arrayBuffer();
     } catch (e) {
-      console.error(e);
+      if (!stopping) console.error(e);
     }
-    if (!stopping) {\n      currentTimer = setTimeout(call, a.every);\n      agentTimers.add(currentTimer);\n    }
+    if (!stopping) {
+      timer = setTimeout(call, a.every);
+      agentTimers.add(timer);
+    }
   };
-  setTimeout(call, 2000);
+  timer = setTimeout(call, 2000);
+  agentTimers.add(timer);
 }
-
 
 async function shutdown() {
   if (stopping) return;
   stopping = true;
   clearInterval(recoveryTimer);
-  if (hosted) clearInterval(hostedCleanupTimer);
+  if (hostedCleanupTimer) clearInterval(hostedCleanupTimer);
   for (const timer of agentTimers) clearTimeout(timer);
   agentTimers.clear();
   try {
