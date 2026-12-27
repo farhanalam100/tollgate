@@ -22,7 +22,7 @@
     "openai-compatible",
     "budget-enforcement"
   ],
-  "author": "",
+  "author": "Farhan Alam",
   "license": "ISC",
   "dependencies": {
     "pg": "^8.23.1"
