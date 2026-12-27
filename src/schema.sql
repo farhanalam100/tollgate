@@ -1,5 +1,6 @@
-drop table if exists events, intents, allowed, agents;
-create table agents (
+-- Non-destructive bootstrap schema. Safe to run on every startup.
+-- This creates missing tables but deliberately never drops existing data.
+create table if not exists agents (
   id text primary key,
   budget bigint not null check (budget >= 0),
   held bigint not null default 0 check (held >= 0),
@@ -11,8 +12,12 @@ create table agents (
   stopped boolean not null default false
   -- Do not constrain held + spent to budget: provider overcharges must remain visible.
 );
-create table allowed (agent_id text references agents, recipient text, primary key (agent_id, recipient));
-create table intents (
+create table if not exists allowed (
+  agent_id text references agents,
+  recipient text,
+  primary key (agent_id, recipient)
+);
+create table if not exists intents (
   id text primary key,
   agent_id text not null references agents,
   request_key text not null,
@@ -23,10 +28,14 @@ create table intents (
   actual bigint check (actual is null or actual >= 0),
   kind text not null default 'payment' check (kind in ('payment','model')),
   response jsonb,
-  overhead_ms double precision, -- gateway time, not counting the model
+  overhead_ms double precision,
   created_at timestamptz not null default clock_timestamp(),
   updated_at timestamptz not null default clock_timestamp(),
   unique (agent_id, request_key)
 );
-create table events (seq bigserial primary key, intent_id text not null, state text not null,
-  at timestamptz not null default clock_timestamp());
+create table if not exists events (
+  seq bigserial primary key,
+  intent_id text not null,
+  state text not null,
+  at timestamptz not null default clock_timestamp()
+);
