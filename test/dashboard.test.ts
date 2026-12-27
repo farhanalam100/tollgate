@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import pg from "pg";
 import { dashboard } from "../src/dashboard.ts";
+import { closeServer } from "../src/shutdown.ts";
 
 const db = new pg.Pool({
   connectionString: process.env.DATABASE_URL ?? "postgres://toll:toll@localhost:5432/tollgate",
@@ -22,7 +23,7 @@ test("health endpoint reports database readiness", async () => {
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { status: "ok" });
   } finally {
-    server.close();
+    await closeServer(server);
   }
 });
 
