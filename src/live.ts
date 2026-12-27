@@ -1,6 +1,6 @@
 // Gateway, dashboard and two looping agents. Ctrl+C to stop.
 // A host sets PORT: the dashboard is then public, so it needs a password. The gateway never is.
-// Uses a non-destructive schema bootstrap; demo seed IDs must be unused.
+// Applies versioned database migrations; demo seed inserts are idempotent.
 import pg from "pg";
 import { Firewall } from "./firewall.ts";
 import { FakeProvider } from "./provider.ts";
