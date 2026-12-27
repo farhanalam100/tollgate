@@ -19,7 +19,7 @@ export async function migrate(db: pg.Pool): Promise<void> {
       applied_at timestamptz not null default clock_timestamp()
     )`);
 
-    const files = readdirSync(directory).filter((name) => /^\\d+_[a-z0-9_-]+\\.sql$/.test(name)).sort();
+    const files = readdirSync(directory).filter((name) => /^\d+_[a-z0-9_-]+\.sql$/.test(name)).sort();
     for (const version of files) {
       const sql = readFileSync(new URL(`../migrations/${version}`, import.meta.url), "utf8");
       const checksum = createHash("sha256").update(sql).digest("hex");
