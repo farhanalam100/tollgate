@@ -1,5 +1,7 @@
 # Tollgate
 
+[![CI](https://github.com/farhanalam100/tollgate/actions/workflows/ci.yml/badge.svg)](https://github.com/farhanalam100/tollgate/actions/workflows/ci.yml) [![License: ISC](https://img.shields.io/badge/License-ISC-blue.svg)](https://github.com/farhanalam100/tollgate/blob/main/LICENSE)
+
 Tollgate is a spending firewall for AI agents. It sits in front of a model API and checks an agent's budget before letting a request through.
 
 The main idea is simple: reserve the maximum cost before sending a request, then settle against the usage the provider reports. If the result is unclear — for example, the request times out after it may have reached the provider — Tollgate keeps the reservation instead of assuming nothing was charged.
