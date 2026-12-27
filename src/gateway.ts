@@ -129,4 +129,9 @@ export function gateway(fw: Firewall, model: Model): Server {
       if (!res.headersSent) fail(500, "internal error");
     }
   });
+  server.headersTimeout = 10_000;
+  server.requestTimeout = 35_000;
+  server.keepAliveTimeout = 5_000;
+  server.maxRequestsPerSocket = 100;
+  return server;
 }
