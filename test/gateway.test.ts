@@ -28,6 +28,12 @@ beforeEach(async () => {
 });
 after(async () => { server.close(); await db.end(); });
 
+test("runtime schema bootstrap preserves existing records", async () => {
+  await db.query(readFileSync(new URL("../src/schema.sql", import.meta.url), "utf8"));
+  assert.equal((await db.query("select id from agents where id='a'")).rows[0].id, "a");
+  assert.equal((await db.query("select count(*)::int as n from allowed where agent_id='a'")).rows[0].n, 1);
+});
+
 const body = { model: "fake-1", max_tokens: 100, messages: [{ role: "user", content: "hello there" }] };
 const post = (b: object = body, headers: Record<string, string> = {}) =>
   fetch(url, { method: "POST", headers: { authorization: "Bearer k", ...headers }, body: JSON.stringify(b) });
