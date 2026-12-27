@@ -42,7 +42,7 @@ cannot be cancelled, so recovery charges a stuck one the full hold.
 
 `npm run demo` shows a looping agent being cut off. `npm run live` opens the same
 thing on a dashboard at http://localhost:8788, with a stop button for each agent.
-Stop blocks new requests; calls already in progress still finish.
+Stop blocks new agent requests; calls already in progress still finish. On SIGINT or SIGTERM, the live demo stops its loops and listeners, waits up to 10 seconds for active HTTP requests, then closes remaining connections. Any spend still marked as sending is left for `recover()` after restart.
 
 ## Run
 
