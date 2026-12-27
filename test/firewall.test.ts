@@ -128,6 +128,34 @@ test("random crashes, faults, retries and recovery running at the same time", as
   }
 });
 
+test("a late model response cannot overwrite conservative recovery settlement", async () => {
+  await agent(1000);
+  const fw = new Firewall(db, new FakeProvider());
+  let entered!: () => void;
+  let finish!: (value: { cost: number; response: unknown }) => void;
+  const started = new Promise<void>((resolve) => { entered = resolve; });
+  const result = new Promise<{ cost: number; response: unknown }>((resolve) => { finish = resolve; });
+
+  const pending = fw.spend({ agent: "a", key: "slow-model", recipient: "model", amount: 500, kind: "model" },
+    async () => { entered(); return result; });
+  await started; // the intent is committed as "sending", but the provider has not returned
+  const before = (await db.query("select id from intents where request_key='slow-model'")).rows[0];
+  await fw.recover(0);
+
+  const recovered = await fw.get(before.id);
+  assert.equal(recovered.state, "settled");
+  assert.equal(recovered.actual, 500);
+  assert.equal(recovered.response, null);
+
+  finish({ cost: 50, response: { text: "late answer" } });
+  const returned = await pending;
+  assert.equal(returned.state, "settled");
+  assert.equal(returned.actual, 500);
+  assert.equal(returned.response, null);
+  assert.deepEqual(await db.query("select held, spent from agents").then((x) => x.rows[0]),
+    { held: 0, spent: 500 });
+});
+
 test("rate limit resets after a minute", async () => {
   await agent(1000, 1);
   const fw = new Firewall(db, new FakeProvider());
