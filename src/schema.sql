@@ -12,6 +12,26 @@ create table if not exists agents (
   stopped boolean not null default false
   -- Do not constrain held + spent to budget: provider overcharges must remain visible.
 );
+
+-- Remove the legacy aggregate cap if this database was initialized by an older
+-- Tollgate version. Individual non-negative checks remain in place.
+do $
+declare legacy record;
+begin
+  for legacy in
+    select conname
+    from pg_constraint
+    where conrelid = 'agents'::regclass
+      and contype = 'c'
+      and pg_get_constraintdef(oid) ilike '%held%'
+      and pg_get_constraintdef(oid) ilike '%spent%'
+      and pg_get_constraintdef(oid) ilike '%budget%'
+  loop
+    execute format('alter table agents drop constraint %I', legacy.conname);
+  end loop;
+end
+$;
+
 create table if not exists allowed (
   agent_id text references agents,
   recipient text,
