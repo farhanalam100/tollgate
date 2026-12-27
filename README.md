@@ -1,5 +1,7 @@
 # Tollgate
 
+**Live demo:** https://tollgate-1-3ndw.onrender.com (password on request; it takes about a minute to wake up)
+
 [![CI](https://github.com/farhanalam100/tollgate/actions/workflows/ci.yml/badge.svg)](https://github.com/farhanalam100/tollgate/actions/workflows/ci.yml) [![License: ISC](https://img.shields.io/badge/License-ISC-blue.svg)](https://github.com/farhanalam100/tollgate/blob/main/LICENSE)
 
 Tollgate is a spending firewall for AI agents. It sits in front of a model API and checks an agent's budget before letting a request through.
