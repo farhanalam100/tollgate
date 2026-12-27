@@ -47,7 +47,7 @@ test("a refusal is marked as free, a server error is not", async () => {
 test("model adapter rejects insecure remote endpoints and malformed config", () => {
   assert.throws(() => openAiModel({ apiKey: "k", baseUrl: "http://models.example/v1" }), /HTTPS/);
   assert.throws(() => openAiModel({ apiKey: "k", baseUrl: "https://user:pass@models.example/v1" }), /credentials/);
-  assert.throws(() => openAiModel({ apiKey: "bad\\nkey", baseUrl: "https://models.example/v1" }), /API key/);
+  assert.throws(() => openAiModel({ apiKey: "bad\nkey", baseUrl: "https://models.example/v1" }), /API key/);
   assert.throws(() => openAiModel({ apiKey: "k", baseUrl: "https://models.example/v1", timeoutMs: 0 }), /timeout/);
 });
 
