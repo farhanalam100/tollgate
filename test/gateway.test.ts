@@ -2,6 +2,7 @@ import { test, before, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
+import { createServer } from "node:http";
 import pg from "pg";
 import { Firewall, Crash, Rejected } from "../src/firewall.ts";
 import { FakeProvider } from "../src/provider.ts";
