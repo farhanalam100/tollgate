@@ -99,5 +99,11 @@ test("model request timeout aborts the fetch and remains an unknown outcome", as
       signal.addEventListener("abort", () => reject(signal.reason), { once: true });
     }),
   });
-  await assert.rejects(model("m", [{ role: "user", content: "hi" }], 10));
+  // AbortSignal.timeout does not keep Node alive, and this fake has no socket that would.
+  const alive = setInterval(() => {}, 1000);
+  try {
+    await assert.rejects(model("m", [{ role: "user", content: "hi" }], 10), { name: "TimeoutError" });
+  } finally {
+    clearInterval(alive);
+  }
 });

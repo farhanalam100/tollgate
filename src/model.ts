@@ -18,8 +18,7 @@ function endpoint(baseUrl: string): string {
     throw new Error("MODEL_BASE_URL must use HTTPS (HTTP is allowed for loopback tests)");
   if (url.username || url.password || url.search || url.hash)
     throw new Error("MODEL_BASE_URL must not contain credentials, query parameters, or a fragment");
-  while (url.pathname.endsWith("/")) url.pathname = url.pathname.slice(0, -1);
-  url.pathname += "/chat/completions";
+  url.pathname = url.pathname.split("/").filter(Boolean).concat("chat/completions").join("/");
   return url.toString();
 }
 
