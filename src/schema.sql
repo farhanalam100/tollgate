@@ -15,7 +15,7 @@ create table if not exists agents (
 
 -- Remove the legacy aggregate cap if this database was initialized by an older
 -- Tollgate version. Individual non-negative checks remain in place.
-do $
+do $migration$
 declare legacy record;
 begin
   for legacy in
@@ -30,7 +30,7 @@ begin
     execute format('alter table agents drop constraint %I', legacy.conname);
   end loop;
 end
-$;
+$migration$;
 
 create table if not exists allowed (
   agent_id text references agents,
