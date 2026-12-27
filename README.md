@@ -49,17 +49,26 @@ Stop blocks new requests; calls already in progress still finish.
     createdb tollgate
     export DATABASE_URL=postgres://user:password@localhost:5432/tollgate
     npm install
-    npm test
+    npm run migrate
+    npm run demo
 
-Needs Node 22.18 or newer and Postgres.
+Needs Node 22.18 or newer and Postgres. The application also checks for unapplied
+migrations at startup; `npm run migrate` lets you apply them explicitly during
+deployment.
 
-The runtime schema at `src/schema.sql` is a **non-destructive bootstrap**: it creates
-missing tables and can be run without dropping existing records. It is not yet a
-versioned migration system; schema changes to an existing installation must be
-applied deliberately before deploying newer code.
+## Database migrations
 
-The tests use `test/schema.sql`, which drops and recreates the tables. Run tests
-only against a disposable database, never a database containing real usage data.
+SQL migrations live in `migrations/` and are applied in filename order. Each
+migration and its checksum are recorded in `tollgate_schema_migrations`.
+Migrations run in individual transactions under a PostgreSQL advisory lock, so
+two app instances cannot apply the same migration concurrently. Editing an
+already-applied migration is rejected; add a new numbered migration instead.
+
+The test schema at `test/schema.sql` intentionally drops and recreates tables.
+`npm test`, `npm run test:crash`, and `npm run load` use the configured
+`DATABASE_URL` and reset their tables. Point them only at a disposable test
+database, never a database containing real usage data. `npm run test:db` creates
+its own temporary PostgreSQL instance.
 
 ## Crash test
 
