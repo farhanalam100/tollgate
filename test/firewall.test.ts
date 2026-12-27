@@ -178,3 +178,31 @@ test("firewall rejects malformed request fields before touching the ledger", asy
   await assert.rejects(fw.authorize({ ...base, kind: "unknown" as any }), /kind/);
   assert.equal((await db.query("select count(*)::int as n from intents")).rows[0].n, 0);
 });
+
+
+test("concurrent spending stays within each independent agent budget", async () => {
+  await agent(100);
+  await db.query("insert into agents (id, budget, max_per_minute) values ('b',100,1000)");
+  await db.query("insert into allowed values ('b','shop')");
+  const provider = new FakeProvider();
+  const fw = new Firewall(db, provider);
+  const results = await Promise.all(Array.from({ length: 40 }, (_, n) =>
+    fw.spend({ agent: n % 2 ? "a" : "b", key: `multi-${n}`, recipient: "shop", amount: 10 })));
+  assert.equal(results.filter((r) => r.state === "settled").length, 20);
+  assert.equal(results.filter((r) => r.state === "denied").length, 20);
+  const balances = (await db.query("select id, held, spent from agents order by id")).rows;
+  assert.deepEqual(balances, [
+    { id: "a", held: 0, spent: 100 },
+    { id: "b", held: 0, spent: 100 },
+  ]);
+});
+
+test("unsafe database ledger values fail closed instead of rounding", async () => {
+  await db.query("insert into agents (id, budget, max_per_minute) values ('unsafe', $1, 10)",
+    ["9007199254740992"]);
+  await db.query("insert into allowed values ('unsafe','shop')");
+  const fw = new Firewall(db, new FakeProvider());
+  await assert.rejects(fw.authorize({
+    agent: "unsafe", key: "safe-key", recipient: "shop", amount: 1,
+  }), /safe integer accounting limits/);
+});
