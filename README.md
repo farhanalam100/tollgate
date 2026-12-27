@@ -8,7 +8,10 @@ performed, then recorded, and can be recovered after a crash.
 1. **authorize**: lock the agent's row, check recipient, rate and budget, hold the money.
 2. **mark sending**: committed *before* calling the provider.
 3. **charge**: call the provider, using the intent id as the idempotency key.
-4. **settle**: record what was really charged and free the rest.
+4. **settle**: record the provider's actual charge and free the unused reservation.
+
+The ledger records actual charges even when a provider exceeds the reservation.
+A later request is denied if recorded spend plus active holds would exceed budget.
 
 `recover()` finishes stuck spends. A `held` one was never sent, so it is released.
 A `sending` one may have been paid, so the provider is told to cancel the key: it
@@ -48,13 +51,22 @@ Stop blocks new requests; calls already in progress still finish.
     npm install
     npm test
 
-Needs Node 22.18 or newer and Postgres. **The tests drop and recreate the tables.**
+Needs Node 22.18 or newer and Postgres.
+
+The runtime schema at `src/schema.sql` is a **non-destructive bootstrap**: it creates
+missing tables and can be run without dropping existing records. It is not yet a
+versioned migration system; schema changes to an existing installation must be
+applied deliberately before deploying newer code.
+
+The tests use `test/schema.sql`, which drops and recreates the tables. Run tests
+only against a disposable database, never a database containing real usage data.
 
 ## Crash test
 
 `npm run test:crash` runs the gateway as a separate process, kills it with
 `kill -9` at random moments while requests are in flight, restarts it, recovers,
-and checks the books against a payment provider that stayed alive. This covers the server dying.
+and checks the books against a payment provider that stayed alive. It uses the
+configured test database and resets its tables.
 
 `npm run test:db` crashes a temporary Postgres while money is moving, restarts it,
 and checks that the same server process carries on and the books still match. It
@@ -64,14 +76,19 @@ does not cover losing the disk or a power cut.
 
 - The provider is a fake. Recovery relies on idempotent charges and a cancel-by-key
   that blocks late requests. Not every real provider offers this.
-- A provider must never charge more than the held amount.
-- `npm run real` calls a real model. The demos use a fake one. If a provider ever
-  bills more than the hold, only the hold is recorded and a warning is printed.
+- A provider overcharge is recorded exactly, but Tollgate cannot reverse a charge
+  already made by an external provider. The affected agent is blocked from further
+  spending when its recorded spend leaves no budget.
+- `npm run real` calls a real model. The demos use a fake one.
 - The model is a fake in the demos. No streaming or payment endpoint yet.
-- The dashboard listens only on this computer. Set `DASHBOARD_PASSWORD` (12+ characters) to require a login; it needs HTTPS if exposed. Its reset button
-  exists only in `npm run live` and deletes history, so it is for demos only.
-- The rate limit uses fixed one-minute windows, so up to twice the limit can pass around a window boundary.
-- A rejected model call (400, 401, 403, 404, 429) is released at once. After a 5xx or timeout the provider may still have billed, so the hold stays until recovery charges it.
+- The dashboard listens only on this computer. Set `DASHBOARD_PASSWORD` (12+ characters)
+  to require a login; it needs HTTPS if exposed. Its reset button exists only in
+  `npm run live` and deletes history, so it is for demos only.
+- The rate limit uses fixed one-minute windows, so up to twice the limit can pass
+  around a window boundary.
+- A rejected model call (400, 401, 403, 404, 429) is released at once. After a 5xx
+  or timeout the provider may still have billed, so the hold stays until recovery
+  charges it.
 - `recover()` must be called with a stale time longer than a normal charge.
 
 ## Load test
