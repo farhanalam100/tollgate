@@ -7,6 +7,7 @@ import { FakeProvider } from "./provider.ts";
 import { gateway, fakeModel, hashKey } from "./gateway.ts";
 import { dashboard } from "./dashboard.ts";
 import { migrate } from "./migrate.ts";
+import { closeServer } from "./shutdown.ts";
 
 const hosted = Boolean(process.env.PORT);
 const password = process.env.DASHBOARD_PASSWORD;
@@ -26,14 +27,19 @@ for (const a of agents) {
 }
 
 const fw = new Firewall(db, new FakeProvider());
-setInterval(() => fw.recover(30_000).catch(console.error), 10_000);
-gateway(fw, fakeModel).listen(8787, "127.0.0.1");
+const gatewayServer = gateway(fw, fakeModel);
+await new Promise<void>((ok) => gatewayServer.listen(8787, "127.0.0.1", ok));
 const port = Number(process.env.PORT ?? 8788);
-dashboard(db, { demo: true, password }).listen(port, hosted ? "0.0.0.0" : "127.0.0.1",
-  () => console.log(`Dashboard: http://localhost:${port}`));
+const dashboardServer = dashboard(db, { demo: true, password });
+await new Promise<void>((ok) => dashboardServer.listen(port, hosted ? "0.0.0.0" : "127.0.0.1", ok));
+console.log(`Dashboard: http://localhost:${port}`);
+
+let stopping = false;
+const agentTimers = new Set<ReturnType<typeof setTimeout>>();
+const recoveryTimer = setInterval(() => fw.recover(30_000).catch(console.error), 10_000);
 
 // Online, this runs unattended: give the agents money again and keep the database small.
-if (hosted) setInterval(async () => {
+const hostedCleanupTimer = hosted ? setInterval(async () => {
   try {
     for (const a of agents)
       await db.query("update agents set spent = 0, budget = greatest($2::bigint, held) where id=$1", [a.id, a.budget]);
@@ -57,7 +63,28 @@ for (const a of agents) {
     } catch (e) {
       console.error(e);
     }
-    setTimeout(call, a.every);
+    if (!stopping) {\n      currentTimer = setTimeout(call, a.every);\n      agentTimers.add(currentTimer);\n    }
   };
   setTimeout(call, 2000);
 }
+
+
+async function shutdown() {
+  if (stopping) return;
+  stopping = true;
+  clearInterval(recoveryTimer);
+  if (hosted) clearInterval(hostedCleanupTimer);
+  for (const timer of agentTimers) clearTimeout(timer);
+  agentTimers.clear();
+  try {
+    await Promise.all([closeServer(gatewayServer), closeServer(dashboardServer)]);
+  } catch (error) {
+    console.error("HTTP shutdown failed:", error);
+    process.exitCode = 1;
+  } finally {
+    await db.end();
+  }
+}
+
+process.once("SIGINT", () => { void shutdown(); });
+process.once("SIGTERM", () => { void shutdown(); });
